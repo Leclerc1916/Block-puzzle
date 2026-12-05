@@ -31,6 +31,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     var near_water := player.global_position.distance_to(Vector3(0, 0, 18)) < 14.0
     pumping = Input.is_action_pressed("pump")
+    if Input.is_action_just_pressed("interact"):
+        _interact()
     if near_water and pumping and total_removed < LAKE_TARGET:
         var amount := min(pump_rate * delta, capacity - carried)
         if amount > 0.0:
@@ -54,6 +56,7 @@ func _setup_input() -> void:
     _add_pad_button("move_forward", JOY_BUTTON_DPAD_UP)
     _add_pad_button("move_back", JOY_BUTTON_DPAD_DOWN)
     _add_pad_button("pump", JOY_BUTTON_RIGHT_SHOULDER)
+    _add_pad_axis("pump", JOY_AXIS_TRIGGER_RIGHT, 1.0)
     _add_pad_button("interact", JOY_BUTTON_A)
     _add_pad_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
     _add_pad_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
