@@ -33,19 +33,48 @@ jobs:
           mkdir -p /tmp/godot-templates
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          rm -rf /tmp/godot-templates /tmp/godot-templates.tpz
 
-      - name: Install required Android SDK packages
+      - name: Free disk space and install Android SDK packages
         shell: bash
         run: |
           set -euxo pipefail
           export ANDROID_HOME=/usr/lib/android-sdk
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+          echo "Disk space before cleanup:"
+          df -h /
+          du -sh "$ANDROID_HOME"/* 2>/dev/null || true
+
+          # The CI image contains optional SDK components that are not needed
+          # for a Godot APK export. Remove them before unpacking the NDK.
+          rm -rf "$ANDROID_HOME/emulator" "$ANDROID_HOME/system-images" \
+                 "$ANDROID_HOME/sources" "$ANDROID_HOME/docs" \
+                 "$ANDROID_HOME/extras" "$ANDROID_HOME/.temp"
+          find "$ANDROID_HOME/platforms" -mindepth 1 -maxdepth 1 \
+            -type d ! -name 'android-34' -exec rm -rf {} + 2>/dev/null || true
+          find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 \
+            -type d ! -name '34.0.0' -exec rm -rf {} + 2>/dev/null || true
+          find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 \
+            -type d ! -name '23.2.8568313' -exec rm -rf {} + 2>/dev/null || true
+          apt-get clean
+          rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
+
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           chmod +x "$SDKMANAGER"
-          # sdkmanager accepts the licenses; yes may exit with SIGPIPE after
-          # sdkmanager has consumed enough input, so do not let pipefail abort CI.
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+
+          # Capture sdkmanager's exit code separately so a harmless SIGPIPE
+          # from yes cannot hide a real license-acceptance failure.
+          set +e
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          statuses=(${PIPESTATUS[@]})
+          set -e
+          if [ "${statuses[1]}" -ne 0 ]; then
+            echo "sdkmanager --licenses failed with exit code ${statuses[1]}"
+            exit "${statuses[1]}"
+          fi
+
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "build-tools;34.0.0" \
@@ -53,10 +82,13 @@ jobs:
             "cmdline-tools;latest" \
             "cmake;3.10.2.4988404" \
             "ndk;23.2.8568313"
+
           test -d "$ANDROID_HOME/platform-tools"
           test -d "$ANDROID_HOME/build-tools/34.0.0"
           test -d "$ANDROID_HOME/platforms/android-34"
           test -d "$ANDROID_HOME/ndk/23.2.8568313"
+          echo "Disk space after SDK installation:"
+          df -h /
 
       - name: Configure Java, Android SDK and debug signing
         shell: bash
@@ -66,7 +98,7 @@ jobs:
           test -d /usr/lib/android-sdk
           mkdir -p "$HOME/.config/godot"
           keytool -genkeypair -v -keystore "$HOME/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<'EOF'
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
@@ -75,7 +107,6 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
-          sed -i "s|\$HOME|$HOME|g" "$HOME/.config/godot/editor_settings-4.tres"
 
       - name: Import project resources
         run: godot --headless --editor --path . --quit
