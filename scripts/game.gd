@@ -439,7 +439,7 @@ func _build_forests() -> void:
                 size * (0.88 + float(j % 3) * 0.08),
                 size * (0.92 + cos(seed * 0.8 + float(j)) * 0.1))
             )
-            var cluster_pos := base + lean + offsets[j]
+            var cluster_pos: Vector3 = base + lean + offsets[j]
             foliage_mm.set_instance_transform(idx, Transform3D(cluster_basis, cluster_pos))
             foliage_mm.set_instance_color(idx, foliage_colors[(i + j) % foliage_colors.size()])
 
