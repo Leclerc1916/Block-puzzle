@@ -381,23 +381,10 @@ func _build_workshop() -> void:
         _cylinder(self, 0.18, 2.4, WORKSHOP_SPOT + Vector3(-2.2 + i * 2.2, 0.3, -3.3), Color(0.16, 0.21, 0.20))
 
 func _build_forests() -> void:
-    var trunk_mesh := CylinderMesh.new()
-    trunk_mesh.top_radius = 0.12
-    trunk_mesh.bottom_radius = 0.25
-    trunk_mesh.height = 3.8
-    var trunk_material := _mat(Color(0.25, 0.18, 0.12), 1.0)
-    var crown_mesh := SphereMesh.new()
-    crown_mesh.radius = 1.55
-    crown_mesh.height = 3.1
-    var crown_material := _mat(Color(0.13, 0.24, 0.15), 1.0)
-    var trunk_mm := MultiMesh.new()
-    trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
-    trunk_mm.mesh = trunk_mesh
-    var crown_mm := MultiMesh.new()
-    crown_mm.transform_format = MultiMesh.TRANSFORM_3D
-    crown_mm.mesh = crown_mesh
-    var transforms: Array[Transform3D] = []
-    for i in range(240):
+    # Forest silhouettes are built from custom organic meshes, not sphere crowns.
+    # MultiMesh keeps the large tree count affordable on mobile GPUs.
+    var tree_positions: Array[Vector3] = []
+    for i in range(220):
         var angle := float(i) * 2.399963
         var radius := 36.0 + float((i * 37) % 70)
         var x := cos(angle) * radius
@@ -406,31 +393,150 @@ func _build_forests() -> void:
             continue
         if absf(x + 16.0) < 10.0 and absf(z - 23.0) < 10.0:
             continue
-        var height_scale := 0.75 + float((i * 13) % 70) / 100.0
-        var pos := Vector3(x, -1.0 + 1.9 * height_scale, z)
-        var basis := Basis(Vector3.UP, angle * 0.31).scaled(Vector3(height_scale, height_scale, height_scale))
-        transforms.append(Transform3D(basis, pos))
-    trunk_mm.instance_count = transforms.size()
-    crown_mm.instance_count = transforms.size()
-    for i in range(transforms.size()):
-        trunk_mm.set_instance_transform(i, transforms[i])
-        var crown_transform := transforms[i]
-        crown_transform.origin.y += 2.1 * crown_transform.basis.get_scale().y
-        crown_transform.origin.x += sin(float(i) * 1.7) * 0.45
-        crown_transform.origin.z += cos(float(i) * 1.3) * 0.45
-        crown_mm.set_instance_transform(i, crown_transform)
+        tree_positions.append(Vector3(x, -1.38, z))
+
+    var trunk_mm := MultiMesh.new()
+    trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+    trunk_mm.use_colors = true
+    trunk_mm.mesh = _make_organic_trunk_mesh()
+    trunk_mm.instance_count = tree_positions.size()
+
+    var foliage_mm := MultiMesh.new()
+    foliage_mm.transform_format = MultiMesh.TRANSFORM_3D
+    foliage_mm.use_colors = true
+    foliage_mm.mesh = _make_organic_foliage_mesh()
+    foliage_mm.instance_count = tree_positions.size() * 5
+
+    var foliage_colors := [
+        Color(0.17, 0.29, 0.16),
+        Color(0.20, 0.34, 0.18),
+        Color(0.14, 0.25, 0.13),
+        Color(0.23, 0.35, 0.19),
+        Color(0.18, 0.30, 0.17)
+    ]
+
+    for i in range(tree_positions.size()):
+        var base := tree_positions[i]
+        var seed := float(i) * 1.731
+        var height_scale := 0.82 + float((i * 17) % 45) / 100.0
+        var lean := Vector3(sin(seed) * 0.12, 0.0, cos(seed * 0.7) * 0.12)
+        var trunk_basis := Basis(Vector3.UP, seed * 0.3).scaled(Vector3(height_scale, height_scale, height_scale))
+        trunk_mm.set_instance_transform(i, Transform3D(trunk_basis, base + lean))
+        trunk_mm.set_instance_color(i, Color(0.72 + float(i % 5) * 0.035, 0.68, 0.59))
+
+        var crown_height := 3.25 * height_scale
+        var crown_width := 1.35 * height_scale
+        var offsets := [
+            Vector3(0.0, crown_height, 0.0),
+            Vector3(-0.72, crown_height - 0.35, 0.12),
+            Vector3(0.66, crown_height - 0.48, -0.22),
+            Vector3(0.12, crown_height + 0.52, 0.16),
+            Vector3(-0.18, crown_height - 0.75, -0.62)
+        ]
+        for j in range(5):
+            var idx := i * 5 + j
+            var size := crown_width * (0.72 if j > 0 else 0.88)
+            var cluster_basis := Basis(Vector3.UP, seed + float(j) * 1.17).scaled(
+                Vector3(size * (1.0 + sin(seed + float(j)) * 0.12),
+                size * (0.88 + float(j % 3) * 0.08),
+                size * (0.92 + cos(seed * 0.8 + float(j)) * 0.1))
+            )
+            var cluster_pos := base + lean + offsets[j] * height_scale
+            foliage_mm.set_instance_transform(idx, Transform3D(cluster_basis, cluster_pos))
+            foliage_mm.set_instance_color(idx, foliage_colors[(i + j) % foliage_colors.size()])
+
+    var bark_material := StandardMaterial3D.new()
+    bark_material.vertex_color_use_as_albedo = true
+    bark_material.roughness = 1.0
     var trunks := MultiMeshInstance3D.new()
+    trunks.name = "OrganicTreeTrunks"
     trunks.multimesh = trunk_mm
-    trunks.material_override = trunk_material
-    trunks.visibility_range_end = 125.0
-    trunks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    trunks.material_override = bark_material
+    trunks.visibility_range_end = 145.0
+    trunks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     add_child(trunks)
+
+    var leaf_material := StandardMaterial3D.new()
+    leaf_material.vertex_color_use_as_albedo = true
+    leaf_material.roughness = 0.96
+    leaf_material.cull_mode = BaseMaterial3D.CULL_DISABLED
     var crowns := MultiMeshInstance3D.new()
-    crowns.multimesh = crown_mm
-    crowns.material_override = crown_material
-    crowns.visibility_range_end = 125.0
-    crowns.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    crowns.name = "OrganicLeafCanopies"
+    crowns.multimesh = foliage_mm
+    crowns.material_override = leaf_material
+    crowns.visibility_range_end = 145.0
+    crowns.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
     add_child(crowns)
+
+func _make_organic_trunk_mesh() -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var sides := 9
+    var rings := 7
+    for ring in range(rings):
+        var t0 := float(ring) / float(rings - 1)
+        var t1 := float(ring + 1) / float(rings - 1) if ring < rings - 1 else t0
+        if ring == rings - 1:
+            continue
+        for side in range(sides):
+            var a0 := TAU * float(side) / float(sides)
+            var a1 := TAU * float(side + 1) / float(sides)
+            var p00 := _trunk_point(t0, a0)
+            var p01 := _trunk_point(t0, a1)
+            var p10 := _trunk_point(t1, a0)
+            var p11 := _trunk_point(t1, a1)
+            surface.set_color(Color(0.48 + 0.12 * sin(a0 * 3.0), 0.34, 0.22))
+            surface.add_vertex(p00)
+            surface.add_vertex(p10)
+            surface.add_vertex(p11)
+            surface.add_vertex(p00)
+            surface.add_vertex(p11)
+            surface.add_vertex(p01)
+    surface.generate_normals()
+    return surface.commit()
+
+func _trunk_point(height_ratio: float, angle: float) -> Vector3:
+    var radius := lerpf(0.23, 0.055, height_ratio) * (1.0 + 0.09 * sin(angle * 3.0 + height_ratio * 5.0))
+    var bend_x := sin(height_ratio * 2.2) * 0.12
+    var bend_z := cos(height_ratio * 1.8) * 0.10
+    return Vector3(cos(angle) * radius + bend_x, height_ratio * 5.3, sin(angle) * radius + bend_z)
+
+func _make_organic_foliage_mesh() -> ArrayMesh:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var latitudes := 12
+    var longitudes := 18
+    for lat in range(latitudes):
+        for lon in range(longitudes):
+            var u0 := float(lon) / float(longitudes)
+            var u1 := float(lon + 1) / float(longitudes)
+            var v0 := float(lat) / float(latitudes)
+            var v1 := float(lat + 1) / float(latitudes)
+            var p00 := _foliage_point(u0, v0)
+            var p10 := _foliage_point(u0, v1)
+            var p11 := _foliage_point(u1, v1)
+            var p01 := _foliage_point(u1, v0)
+            surface.set_color(Color(0.82, 0.9, 0.78))
+            surface.add_vertex(p00)
+            surface.add_vertex(p10)
+            surface.add_vertex(p11)
+            surface.add_vertex(p00)
+            surface.add_vertex(p11)
+            surface.add_vertex(p01)
+    surface.generate_normals()
+    return surface.commit()
+
+func _foliage_point(u: float, v: float) -> Vector3:
+    var theta := u * TAU
+    var phi := (v - 0.5) * PI
+    var irregular := 1.0 + 0.075 * sin(theta * 3.0 + phi * 4.0) + 0.045 * cos(theta * 5.0 - phi * 3.0)
+    var horizontal := cos(phi) * irregular
+    var x := cos(theta) * horizontal
+    var z := sin(theta) * horizontal
+    var y := sin(phi) * irregular
+    # Flatten the underside slightly and break the perfect sphere silhouette.
+    y += 0.045 * sin(theta * 4.0) * cos(phi)
+    return Vector3(x, y, z)
 
 func _build_reeds() -> void:
     var reed_mm := MultiMesh.new()
