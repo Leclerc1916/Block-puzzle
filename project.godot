@@ -4,7 +4,7 @@ config_version=5
 [application]
 config/name="Empty the Lake"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.4", "GL Compatibility")
+config/features=PackedStringArray("4.4", "Mobile")
 
 [display]
 window/size/viewport_width=960
@@ -19,12 +19,12 @@ window/handheld/orientation=0
 3d/physics_engine="GodotPhysics3D"
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.55, 0.67, 0.64, 1)
-anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/screen_space_roughness_limiter=false
-lights_and_shadows/directional_shadow/size=1024
-textures/default_filters/anisotropic_filtering_level=2
+lights_and_shadows/directional_shadow/size=2048
+textures/default_filters/anisotropic_filtering_level=8
