@@ -291,9 +291,7 @@ void fragment() {
 func _make_lake_basin() -> void:
     _box(self, Vector3(52, 0.7, 42), Vector3(0, -2.35, 0), Color(0.32, 0.30, 0.23), "LakeBed")
     _box(self, Vector3(49, 0.12, 39), Vector3(0, -1.96, 0), Color(0.46, 0.40, 0.29), "WetSand")
-    var rock_mesh := SphereMesh.new()
-    rock_mesh.radius = 1.0
-    rock_mesh.height = 2.0
+    var rock_mesh := _make_organic_foliage_mesh()
     var rock_mm := MultiMesh.new()
     rock_mm.mesh = rock_mesh
     rock_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -559,9 +557,7 @@ func _build_reeds() -> void:
     add_child(reeds)
 
 func _build_rocks() -> void:
-    var rock_mesh := SphereMesh.new()
-    rock_mesh.radius = 1.0
-    rock_mesh.height = 2.0
+    var rock_mesh := _make_organic_foliage_mesh()
     var instances := MultiMesh.new()
     instances.mesh = rock_mesh
     instances.transform_format = MultiMesh.TRANSFORM_3D
