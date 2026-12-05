@@ -2,17 +2,18 @@ extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const LAKE_TARGET := 180000.0
-const LAKE_CENTER := Vector3(0, -0.5, 0)
-const PUMP_SPOT := Vector3(0, -0.9, 16.0)
-const SELL_SPOT := Vector3(10.0, -0.9, 25.0)
+const PUMP_SPOT := Vector3(-1.5, -0.8, 15.0)
+const SELL_SPOT := Vector3(10.0, -0.9, 26.0)
+const WORKSHOP_SPOT := Vector3(-16.0, -0.9, 23.0)
+const WORLD_LIMIT := 118.0
 
 var player: LakePlayer
 var water_mesh: MeshInstance3D
 var money := 0.0
 var total_removed := 0.0
 var carried := 0.0
-var capacity := 12.0
-var pump_rate := 0.65
+var capacity := 18.0
+var pump_rate := 0.8
 var pump_level := 0
 var tank_level := 0
 var speed_level := 0
@@ -20,16 +21,20 @@ var auto_pumps := 0
 var auto_rate := 0.0
 var prestige := 0
 var pumping := false
+var time_passed := 0.0
 var hud: CanvasLayer
 var stats_label: Label
 var hint_label: Label
 var progress_bar: ProgressBar
 var pump_button: Button
-var shop_panel: VBoxContainer
+var upgrade_panel: PanelContainer
+var build_panel: PanelContainer
+var build_hint: Label
 var discovery_label: Label
 var discovery_nodes: Array[Node3D] = []
 var discovered: Array[bool] = [false, false, false, false, false]
-var time_passed := 0.0
+var built_count := 0
+var built_objects: Array[Node3D] = []
 
 func _ready() -> void:
     _setup_input()
@@ -40,11 +45,20 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     time_passed += delta
-    var near_water := player.global_position.distance_to(PUMP_SPOT) < 7.5
-    var near_sell := player.global_position.distance_to(SELL_SPOT) < 7.0
+    var near_water := player.global_position.distance_to(PUMP_SPOT) < 4.8
+    var near_sell := player.global_position.distance_to(SELL_SPOT) < 5.5
+    var near_workshop := player.global_position.distance_to(WORKSHOP_SPOT) < 6.0
     pumping = Input.is_action_pressed("pump")
     if Input.is_action_just_pressed("interact"):
-        _interact()
+        if near_workshop:
+            _toggle_build_menu()
+        elif near_sell:
+            _sell_water()
+    if Input.is_action_just_pressed("upgrade_menu"):
+        _toggle_upgrade_menu()
+    if Input.is_action_just_pressed("build_menu") and near_workshop:
+        _toggle_build_menu()
+
     if near_water and pumping and total_removed < LAKE_TARGET and carried < capacity:
         var amount := minf(pump_rate * _production_multiplier() * delta, capacity - carried)
         amount = minf(amount, LAKE_TARGET - total_removed)
@@ -54,44 +68,51 @@ func _process(delta: float) -> void:
         var automated := minf(auto_rate * _production_multiplier() * delta, LAKE_TARGET - total_removed)
         total_removed += automated
         money += automated * _sale_price()
+
     _update_water(delta)
     _check_discoveries()
     if near_water and carried >= capacity - 0.01:
-        hint_label.text = "Réservoir plein ! Rejoins le dépôt pour vendre ta récolte."
+        hint_label.text = "Réservoir plein. Va vendre l'eau au dépôt."
     elif near_water and pumping:
-        hint_label.text = "Extraction en cours… %.1f L/s" % (pump_rate * _production_multiplier())
+        hint_label.text = "Pompage en cours — %.1f L/s" % (pump_rate * _production_multiplier())
     elif near_water:
-        hint_label.text = "Maintiens POMPER pour extraire l'eau du lac."
+        hint_label.text = "Maintiens le bouton POMPER pour extraire l'eau."
     elif near_sell and carried > 0.0:
-        hint_label.text = "Appuie sur VENDRE pour encaisser %.1f $." % (carried * _sale_price())
+        hint_label.text = "Dépôt : appuie sur VENDRE pour encaisser ta cargaison."
+    elif near_workshop:
+        hint_label.text = "ATELIER — appuie sur CONSTRUIRE pour aménager ton site."
     elif total_removed >= LAKE_TARGET:
-        hint_label.text = "Le bassin est vide ! Tu peux lancer un nouveau contrat."
+        hint_label.text = "Bassin vidé ! Retourne au bureau pour lancer un nouveau contrat."
+    if build_hint:
+        build_hint.visible = near_workshop
     _refresh_hud()
 
 func _setup_input() -> void:
-    _add_key_action("move_left", KEY_A, KEY_LEFT)
-    _add_key_action("move_right", KEY_D, KEY_RIGHT)
-    _add_key_action("move_forward", KEY_W, KEY_UP)
-    _add_key_action("move_back", KEY_S, KEY_DOWN)
-    _add_key_action("pump", KEY_SPACE)
-    _add_key_action("interact", KEY_E, KEY_ENTER)
-    _add_key_action("sprint", KEY_SHIFT)
-    _add_key_action("jump", KEY_SPACE)
-    _add_pad_button("move_left", JOY_BUTTON_DPAD_LEFT)
-    _add_pad_button("move_right", JOY_BUTTON_DPAD_RIGHT)
-    _add_pad_button("move_forward", JOY_BUTTON_DPAD_UP)
-    _add_pad_button("move_back", JOY_BUTTON_DPAD_DOWN)
-    _add_pad_button("pump", JOY_BUTTON_RIGHT_SHOULDER)
-    _add_pad_axis("pump", JOY_AXIS_TRIGGER_RIGHT, 1.0)
-    _add_pad_button("interact", JOY_BUTTON_A)
-    _add_pad_button("sprint", JOY_BUTTON_LEFT_STICK)
-    _add_pad_button("jump", JOY_BUTTON_B)
-    _add_pad_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
-    _add_pad_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
-    _add_pad_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
-    _add_pad_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
+    _key_action("move_left", KEY_A, KEY_LEFT)
+    _key_action("move_right", KEY_D, KEY_RIGHT)
+    _key_action("move_forward", KEY_W, KEY_UP)
+    _key_action("move_back", KEY_S, KEY_DOWN)
+    _key_action("pump", KEY_SPACE)
+    _key_action("interact", KEY_E, KEY_ENTER)
+    _key_action("sprint", KEY_SHIFT)
+    _key_action("upgrade_menu", KEY_U)
+    _key_action("build_menu", KEY_B)
+    _pad_button("move_left", JOY_BUTTON_DPAD_LEFT)
+    _pad_button("move_right", JOY_BUTTON_DPAD_RIGHT)
+    _pad_button("move_forward", JOY_BUTTON_DPAD_UP)
+    _pad_button("move_back", JOY_BUTTON_DPAD_DOWN)
+    _pad_button("pump", JOY_BUTTON_RIGHT_SHOULDER)
+    _pad_axis("pump", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+    _pad_button("interact", JOY_BUTTON_A)
+    _pad_button("sprint", JOY_BUTTON_LEFT_STICK)
+    _pad_button("upgrade_menu", JOY_BUTTON_Y)
+    _pad_button("build_menu", JOY_BUTTON_X)
+    _pad_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+    _pad_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+    _pad_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+    _pad_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
 
-func _add_key_action(action: String, key: Key, alternate: Key = KEY_NONE) -> void:
+func _key_action(action: String, key: Key, alternate: Key = KEY_NONE) -> void:
     if not InputMap.has_action(action):
         InputMap.add_action(action)
     var event := InputEventKey.new()
@@ -102,36 +123,36 @@ func _add_key_action(action: String, key: Key, alternate: Key = KEY_NONE) -> voi
         second.physical_keycode = alternate
         InputMap.action_add_event(action, second)
 
-func _add_pad_button(action: String, button: JoyButton) -> void:
+func _pad_button(action: String, button: JoyButton) -> void:
     var event := InputEventJoypadButton.new()
     event.button_index = button
     InputMap.action_add_event(action, event)
 
-func _add_pad_axis(action: String, axis: JoyAxis, value: float) -> void:
+func _pad_axis(action: String, axis: JoyAxis, value: float) -> void:
     var event := InputEventJoypadMotion.new()
     event.axis = axis
     event.axis_value = value
     InputMap.action_add_event(action, event)
 
-func _material(color: Color, roughness := 0.86, metallic := 0.0) -> StandardMaterial3D:
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = color
-    mat.roughness = roughness
-    mat.metallic = metallic
-    return mat
+func _mat(color: Color, roughness := 0.84, metallic := 0.0) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = roughness
+    material.metallic = metallic
+    return material
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, node_name := "Prop") -> MeshInstance3D:
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, node_name := "Prop", roughness := 0.84) -> MeshInstance3D:
     var node := MeshInstance3D.new()
     node.name = node_name
     var mesh := BoxMesh.new()
     mesh.size = size
     node.mesh = mesh
     node.position = pos
-    node.material_override = _material(color)
+    node.material_override = _mat(color, roughness)
     parent.add_child(node)
     return node
 
-func _sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, scale_value := Vector3.ONE) -> MeshInstance3D:
+func _sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, scale_value := Vector3.ONE, roughness := 0.9) -> MeshInstance3D:
     var node := MeshInstance3D.new()
     var mesh := SphereMesh.new()
     mesh.radius = radius
@@ -139,11 +160,11 @@ func _sphere(parent: Node3D, radius: float, pos: Vector3, color: Color, scale_va
     node.mesh = mesh
     node.position = pos
     node.scale = scale_value
-    node.material_override = _material(color)
+    node.material_override = _mat(color, roughness)
     parent.add_child(node)
     return node
 
-func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:
+func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color, roughness := 0.78) -> MeshInstance3D:
     var node := MeshInstance3D.new()
     var mesh := CylinderMesh.new()
     mesh.top_radius = radius
@@ -151,7 +172,7 @@ func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color
     mesh.height = height
     node.mesh = mesh
     node.position = pos
-    node.material_override = _material(color)
+    node.material_override = _mat(color, roughness)
     parent.add_child(node)
     return node
 
@@ -161,188 +182,294 @@ func _build_world() -> void:
     env.background_mode = Environment.BG_SKY
     env.sky = Sky.new()
     var sky_mat := ProceduralSkyMaterial.new()
-    sky_mat.sky_top_color = Color(0.10, 0.25, 0.40)
-    sky_mat.sky_horizon_color = Color(0.72, 0.83, 0.86)
-    sky_mat.ground_bottom_color = Color(0.15, 0.22, 0.18)
-    sky_mat.ground_horizon_color = Color(0.52, 0.63, 0.52)
-    sky_mat.sun_angle_max = 18.0
+    sky_mat.sky_top_color = Color(0.13, 0.25, 0.37)
+    sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.74)
+    sky_mat.ground_bottom_color = Color(0.12, 0.16, 0.12)
+    sky_mat.ground_horizon_color = Color(0.43, 0.49, 0.40)
+    sky_mat.sun_angle_max = 24.0
     env.sky.sky_material = sky_mat
     env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-    env.ambient_light_energy = 0.85
+    env.ambient_light_energy = 0.72
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-    env.tonemap_exposure = 1.08
+    env.tonemap_exposure = 1.0
     env.fog_enabled = true
-    env.fog_light_color = Color(0.69, 0.79, 0.78)
-    env.fog_density = 0.0018
-    env.glow_enabled = true
-    env.glow_intensity = 0.32
+    env.fog_light_color = Color(0.58, 0.67, 0.64)
+    env.fog_density = 0.0026
+    env.glow_enabled = false
+    env.ssr_enabled = false
+    env.ssil_enabled = false
     world_env.environment = env
     add_child(world_env)
 
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-48, -32, 0)
-    sun.light_energy = 1.25
+    sun.rotation_degrees = Vector3(-42, -28, 0)
+    sun.light_energy = 1.05
     sun.shadow_enabled = true
-    sun.directional_shadow_max_distance = 90.0
+    sun.directional_shadow_max_distance = 55.0
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+    sun.directional_shadow_blend_splits = true
     add_child(sun)
 
-    _box(self, Vector3(150, 0.7, 150), Vector3(0, -1.35, 0), Color(0.22, 0.34, 0.23), "IslandGround")
-    var ground_body := StaticBody3D.new()
-    ground_body.position = Vector3(0, -1.35, 0)
-    var ground_collision := CollisionShape3D.new()
-    var ground_shape := BoxShape3D.new()
-    ground_shape.size = Vector3(150, 0.7, 150)
-    ground_collision.shape = ground_shape
-    ground_body.add_child(ground_collision)
-    add_child(ground_body)
-
-    _box(self, Vector3(49, 0.6, 37), Vector3(0, -2.55, 0), Color(0.48, 0.39, 0.25), "LakeBasin")
-    _box(self, Vector3(47, 0.12, 35), Vector3(0, -2.18, 0), Color(0.58, 0.49, 0.32), "SandyLakeBed")
+    _make_ground()
+    _make_lake_basin()
     _create_water()
-
-    for i in range(34):
-        var angle := TAU * float(i) / 34.0
-        var x := cos(angle) * 27.0
-        var z := sin(angle) * 21.0
-        var rock_color := Color(0.37, 0.40, 0.35) if i % 3 == 0 else Color(0.48, 0.45, 0.36)
-        _sphere(self, 1.0 + float(i % 4) * 0.25, Vector3(x, -0.56, z), rock_color, Vector3(1.5, 0.48, 1.0))
-
     _build_dock()
     _build_pump_station()
     _build_selling_depot()
-    _build_trees()
+    _build_workshop()
+    _build_forests()
     _build_reeds()
+    _build_rocks()
+    _build_distant_ridges()
+    _build_world_barriers()
     _build_discoveries()
-    _build_hills()
+
+func _make_ground() -> void:
+    var ground := MeshInstance3D.new()
+    var plane := PlaneMesh.new()
+    plane.size = Vector2(260, 260)
+    plane.subdivide_width = 32
+    plane.subdivide_depth = 32
+    ground.mesh = plane
+    ground.position.y = -1.38
+    ground.material_override = _mat(Color(0.22, 0.29, 0.20), 1.0)
+    add_child(ground)
+    var body := StaticBody3D.new()
+    body.position.y = -1.38
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(260, 1.0, 260)
+    collision.shape = shape
+    body.add_child(collision)
+    add_child(body)
+
+func _make_lake_basin() -> void:
+    _box(self, Vector3(52, 0.7, 42), Vector3(0, -2.35, 0), Color(0.32, 0.30, 0.23), "LakeBed")
+    _box(self, Vector3(49, 0.12, 39), Vector3(0, -1.96, 0), Color(0.46, 0.40, 0.29), "WetSand")
+    for i in range(50):
+        var angle := TAU * float(i) / 50.0
+        var x := cos(angle) * 26.0
+        var z := sin(angle) * 21.0
+        var rock := _sphere(self, 0.9 + float(i % 4) * 0.32, Vector3(x, -0.65, z), Color(0.36, 0.38, 0.34), Vector3(1.7, 0.55, 1.0))
+        rock.rotation.y = angle
 
 func _create_water() -> void:
     water_mesh = MeshInstance3D.new()
-    water_mesh.name = "AnimatedLakeSurface"
+    water_mesh.name = "LakeWater"
     var plane := PlaneMesh.new()
-    plane.size = Vector2(46, 34)
-    plane.subdivide_width = 60
-    plane.subdivide_depth = 48
+    plane.size = Vector2(47, 37)
+    plane.subdivide_width = 24
+    plane.subdivide_depth = 20
     water_mesh.mesh = plane
-    water_mesh.position = Vector3(0, -0.55, 0)
+    water_mesh.position = Vector3(0, -0.48, 0)
     var shader := Shader.new()
     shader.code = """
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
-uniform vec4 deep_color : source_color = vec4(0.015, 0.20, 0.31, 1.0);
-uniform vec4 shallow_color : source_color = vec4(0.10, 0.55, 0.65, 1.0);
-uniform float wave_strength = 0.045;
+uniform vec4 deep_color : source_color = vec4(0.012, 0.105, 0.13, 1.0);
+uniform vec4 shallow_color : source_color = vec4(0.13, 0.34, 0.31, 1.0);
+uniform float wave_strength = 0.055;
 void vertex() {
-    float wave_a = sin(VERTEX.x * 0.42 + TIME * 1.15);
-    float wave_b = cos(VERTEX.z * 0.55 - TIME * 0.86);
-    VERTEX.y += (wave_a + wave_b) * wave_strength;
+    float a = sin(VERTEX.x * 0.36 + TIME * 0.72);
+    float b = cos(VERTEX.z * 0.48 - TIME * 0.54);
+    VERTEX.y += (a + b) * wave_strength;
 }
 void fragment() {
-    float bands = sin(UV.x * 55.0 + TIME * 0.8) * 0.035;
-    vec3 water_color = mix(deep_color.rgb, shallow_color.rgb, clamp(UV.y + bands, 0.0, 1.0));
-    ALBEDO = water_color;
-    METALLIC = 0.16;
-    ROUGHNESS = 0.19;
-    ALPHA = 0.88;
+    vec2 uv = UV * 5.0;
+    float ripples = sin(uv.x * 12.0 + TIME * 0.7) * cos(uv.y * 10.0 - TIME * 0.55);
+    vec3 col = mix(deep_color.rgb, shallow_color.rgb, clamp(UV.y * 0.7 + 0.2 + ripples * 0.045, 0.0, 1.0));
+    ALBEDO = col;
+    ROUGHNESS = 0.16;
+    METALLIC = 0.22;
+    SPECULAR = 0.8;
+    ALPHA = 0.94;
 }
 """
-    var water_material := ShaderMaterial.new()
-    water_material.shader = shader
-    water_mesh.material_override = water_material
+    var shader_material := ShaderMaterial.new()
+    shader_material.shader = shader
+    water_mesh.material_override = shader_material
     add_child(water_mesh)
 
 func _build_dock() -> void:
-    for i in range(9):
-        _box(self, Vector3(4.4, 0.18, 0.65), Vector3(0, -0.62, 18.0 + float(i) * 0.68), Color(0.42, 0.27, 0.15), "DockPlank")
-    for x in [-2.0, 2.0]:
-        for z in [18.2, 23.2]:
-            _cylinder(self, 0.22, 2.0, Vector3(x, -1.25, z), Color(0.25, 0.17, 0.11))
+    for i in range(12):
+        _box(self, Vector3(4.5, 0.16, 0.52), Vector3(-1.5, -0.58, 16.0 + float(i) * 0.48), Color(0.31, 0.22, 0.14), "DockTimber")
+    for x in [-3.5, 0.5]:
+        for z in [16.4, 21.0]:
+            _cylinder(self, 0.19, 2.1, Vector3(x, -1.25, z), Color(0.20, 0.15, 0.11))
 
 func _build_pump_station() -> void:
-    _box(self, Vector3(4.5, 2.7, 3.8), Vector3(-8.0, 0.35, 19.0), Color(0.74, 0.78, 0.74), "PumpHouse")
-    _box(self, Vector3(5.0, 0.35, 4.2), Vector3(-8.0, 1.9, 19.0), Color(0.27, 0.34, 0.34), "PumpRoof")
-    _cylinder(self, 0.72, 1.25, Vector3(-8.0, -0.55, 15.9), Color(0.18, 0.42, 0.48))
-    _cylinder(self, 0.13, 2.2, Vector3(-8.0, 0.12, 15.9), Color(0.65, 0.72, 0.69))
-    _box(self, Vector3(0.18, 0.2, 2.0), Vector3(-8.0, 0.7, 14.8), Color(0.85, 0.69, 0.28), "PumpPipe")
-    _box(self, Vector3(2.2, 0.16, 1.2), Vector3(0, -0.63, 16.0), Color(0.33, 0.25, 0.16), "PumpPlatform")
+    _box(self, Vector3(4.2, 2.7, 3.6), Vector3(-8.0, 0.15, 19.0), Color(0.43, 0.45, 0.40), "PumpShed")
+    _box(self, Vector3(4.7, 0.32, 4.0), Vector3(-8.0, 1.65, 19.0), Color(0.20, 0.24, 0.23), "PumpShedRoof")
+    _box(self, Vector3(1.1, 0.7, 0.12), Vector3(-8.0, 0.65, 17.15), Color(0.11, 0.17, 0.17), "ShedWindow", 0.25)
+    _cylinder(self, 0.42, 1.1, Vector3(-1.5, -0.18, 14.5), Color(0.18, 0.31, 0.31), 0.32)
+    _cylinder(self, 0.11, 1.9, Vector3(-1.5, 0.48, 14.5), Color(0.62, 0.64, 0.59), 0.3)
+    _box(self, Vector3(0.75, 0.09, 0.12), Vector3(-1.5, 1.35, 14.5), Color(0.78, 0.58, 0.24), "PumpLever", 0.35)
+    _cylinder(self, 0.08, 1.5, Vector3(-1.5, -0.2, 13.5), Color(0.11, 0.16, 0.16), 0.3)
 
 func _build_selling_depot() -> void:
-    _box(self, Vector3(5.0, 3.2, 4.4), Vector3(10.0, 0.0, 26.0), Color(0.72, 0.76, 0.75), "WaterDepot")
-    _box(self, Vector3(5.5, 0.35, 4.8), Vector3(10.0, 1.8, 26.0), Color(0.22, 0.31, 0.35), "DepotRoof")
-    _cylinder(self, 1.35, 3.2, Vector3(10.0, -0.3, 22.8), Color(0.66, 0.78, 0.78))
-    _cylinder(self, 1.42, 0.18, Vector3(10.0, 1.34, 22.8), Color(0.25, 0.39, 0.43))
-    _box(self, Vector3(2.2, 0.16, 1.4), Vector3(10.0, -0.63, 20.0), Color(0.9, 0.68, 0.22), "SaleMarker")
+    _box(self, Vector3(5.2, 3.1, 4.4), Vector3(10.0, 0.0, 26.0), Color(0.51, 0.55, 0.51), "WaterDepot")
+    _box(self, Vector3(5.7, 0.34, 4.9), Vector3(10.0, 1.75, 26.0), Color(0.18, 0.23, 0.22), "DepotRoof")
+    _cylinder(self, 1.25, 3.1, Vector3(10.0, -0.25, 22.8), Color(0.53, 0.63, 0.61), 0.3)
+    _cylinder(self, 1.34, 0.15, Vector3(10.0, 1.33, 22.8), Color(0.22, 0.31, 0.30), 0.25)
+    _box(self, Vector3(2.4, 0.14, 1.5), Vector3(10.0, -0.62, 20.0), Color(0.77, 0.60, 0.27), "SalePlatform")
 
-func _build_trees() -> void:
-    for i in range(46):
-        var angle := TAU * float(i) / 46.0
-        var radius := 43.0 + float(i % 5) * 2.0
+func _build_workshop() -> void:
+    _box(self, Vector3(7.0, 3.4, 6.0), WORKSHOP_SPOT + Vector3(0, 1.5, 0), Color(0.38, 0.40, 0.36), "WorkshopBuilding")
+    _box(self, Vector3(7.6, 0.35, 6.6), WORKSHOP_SPOT + Vector3(0, 3.3, 0), Color(0.16, 0.21, 0.20), "WorkshopRoof")
+    _box(self, Vector3(3.0, 2.4, 0.12), WORKSHOP_SPOT + Vector3(0, 1.2, -3.08), Color(0.10, 0.15, 0.15), "WorkshopDoor")
+    _box(self, Vector3(3.6, 0.15, 0.18), WORKSHOP_SPOT + Vector3(0, 3.7, -3.15), Color(0.78, 0.59, 0.26), "WorkshopSign")
+    _box(self, Vector3(9.0, 0.16, 8.0), WORKSHOP_SPOT + Vector3(0, -0.75, 0), Color(0.30, 0.29, 0.24), "WorkshopYard")
+    for i in range(3):
+        _cylinder(self, 0.18, 2.4, WORKSHOP_SPOT + Vector3(-2.2 + i * 2.2, 0.3, -3.3), Color(0.16, 0.21, 0.20))
+
+func _build_forests() -> void:
+    var trunk_mesh := CylinderMesh.new()
+    trunk_mesh.top_radius = 0.12
+    trunk_mesh.bottom_radius = 0.25
+    trunk_mesh.height = 3.8
+    var trunk_material := _mat(Color(0.25, 0.18, 0.12), 1.0)
+    var crown_mesh := SphereMesh.new()
+    crown_mesh.radius = 1.55
+    crown_mesh.height = 3.1
+    var crown_material := _mat(Color(0.13, 0.24, 0.15), 1.0)
+    var trunk_mm := MultiMesh.new()
+    trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+    trunk_mm.mesh = trunk_mesh
+    var crown_mm := MultiMesh.new()
+    crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+    crown_mm.mesh = crown_mesh
+    var transforms: Array[Transform3D] = []
+    for i in range(240):
+        var angle := float(i) * 2.399963
+        var radius := 36.0 + float((i * 37) % 70)
         var x := cos(angle) * radius
-        var z := sin(angle) * (34.0 + float(i % 4) * 1.8)
-        var height := 2.8 + float(i % 4) * 0.35
-        _cylinder(self, 0.22, height, Vector3(x, -0.9 + height * 0.5, z), Color(0.28, 0.19, 0.12))
-        _sphere(self, 1.8 + float(i % 3) * 0.2, Vector3(x, height + 0.2, z), Color(0.13, 0.31 + float(i % 4) * 0.025, 0.19), Vector3(1.0, 1.25, 1.0))
-        _sphere(self, 1.25, Vector3(x + 0.7, height + 0.6, z - 0.4), Color(0.18, 0.39, 0.22), Vector3(1.0, 1.1, 1.0))
+        var z := sin(angle) * radius
+        if Vector2(x, z).length() < 32.0:
+            continue
+        if absf(x + 16.0) < 10.0 and absf(z - 23.0) < 10.0:
+            continue
+        var height_scale := 0.75 + float((i * 13) % 70) / 100.0
+        var pos := Vector3(x, -1.0 + 1.9 * height_scale, z)
+        var basis := Basis(Vector3.UP, angle * 0.31).scaled(Vector3(height_scale, height_scale, height_scale))
+        transforms.append(Transform3D(basis, pos))
+    trunk_mm.instance_count = transforms.size()
+    crown_mm.instance_count = transforms.size()
+    for i in range(transforms.size()):
+        trunk_mm.set_instance_transform(i, transforms[i])
+        var crown_transform := transforms[i]
+        crown_transform.origin.y += 2.1 * crown_transform.basis.get_scale().y
+        crown_transform.origin.x += sin(float(i) * 1.7) * 0.45
+        crown_transform.origin.z += cos(float(i) * 1.3) * 0.45
+        crown_mm.set_instance_transform(i, crown_transform)
+    var trunks := MultiMeshInstance3D.new()
+    trunks.multimesh = trunk_mm
+    trunks.material_override = trunk_material
+    add_child(trunks)
+    var crowns := MultiMeshInstance3D.new()
+    crowns.multimesh = crown_mm
+    crowns.material_override = crown_material
+    add_child(crowns)
 
 func _build_reeds() -> void:
-    for i in range(44):
-        var angle := TAU * float(i) / 44.0
-        var x := cos(angle) * 25.0
-        var z := sin(angle) * 19.0
-        for j in range(3):
-            var offset := float(j) * 0.22
-            var reed := _cylinder(self, 0.045, 1.0 + float(j % 2) * 0.25, Vector3(x + offset, -0.18, z - offset), Color(0.28, 0.39, 0.16))
-            reed.rotation.z = 0.08 * float(j - 1)
+    var reed_mm := MultiMesh.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = 0.015
+    mesh.bottom_radius = 0.035
+    mesh.height = 0.9
+    reed_mm.mesh = mesh
+    reed_mm.transform_format = MultiMesh.TRANSFORM_3D
+    reed_mm.instance_count = 240
+    for i in range(240):
+        var angle := TAU * float(i) / 240.0
+        var radius := 25.0 + float(i % 7) * 0.18
+        var pos := Vector3(cos(angle) * radius, -0.08, sin(angle) * radius * 0.8)
+        var basis := Basis(Vector3.UP, angle * 0.3).scaled(Vector3.ONE * (0.7 + float(i % 5) * 0.12))
+        reed_mm.set_instance_transform(i, Transform3D(basis, pos))
+    var reeds := MultiMeshInstance3D.new()
+    reeds.multimesh = reed_mm
+    reeds.material_override = _mat(Color(0.27, 0.34, 0.16), 1.0)
+    add_child(reeds)
 
-func _build_hills() -> void:
-    for i in range(12):
-        var x := -65.0 + float(i) * 12.0
-        var hill := _sphere(self, 8.0 + float(i % 3), Vector3(x, -0.4, -52.0 - float(i % 2) * 8.0), Color(0.24, 0.36, 0.27), Vector3(1.8, 0.8, 1.1))
-        hill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _build_rocks() -> void:
+    for i in range(90):
+        var angle := float(i) * 2.399963
+        var radius := 32.0 + float((i * 19) % 55)
+        var x := cos(angle) * radius
+        var z := sin(angle) * radius
+        var size := 0.5 + float(i % 5) * 0.28
+        var rock := _sphere(self, size, Vector3(x, -1.05 + size * 0.25, z), Color(0.32, 0.34, 0.31), Vector3(1.4, 0.65, 1.1), 1.0)
+        rock.rotation.y = angle
+
+func _build_distant_ridges() -> void:
+    for i in range(16):
+        var angle := TAU * float(i) / 16.0
+        var radius := 105.0
+        var pos := Vector3(cos(angle) * radius, 2.5, sin(angle) * radius)
+        var ridge := _sphere(self, 15.0 + float(i % 4) * 3.0, pos, Color(0.22, 0.31, 0.24), Vector3(2.0, 1.15, 1.4))
+        ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _build_world_barriers() -> void:
+    var wall_material := _mat(Color(0.16, 0.22, 0.17))
+    var walls := [
+        [Vector3(0, 12, -WORLD_LIMIT), Vector3(WORLD_LIMIT * 2.0, 28, 2)],
+        [Vector3(0, 12, WORLD_LIMIT), Vector3(WORLD_LIMIT * 2.0, 28, 2)],
+        [Vector3(-WORLD_LIMIT, 12, 0), Vector3(2, 28, WORLD_LIMIT * 2.0)],
+        [Vector3(WORLD_LIMIT, 12, 0), Vector3(2, 28, WORLD_LIMIT * 2.0)]
+    ]
+    for item in walls:
+        var wall := StaticBody3D.new()
+        wall.position = item[0]
+        var collision := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = item[1]
+        collision.shape = shape
+        wall.add_child(collision)
+        add_child(wall)
+        var visual := MeshInstance3D.new()
+        var mesh := BoxMesh.new()
+        mesh.size = item[1]
+        visual.mesh = mesh
+        visual.material_override = wall_material
+        wall.add_child(visual)
 
 func _build_discoveries() -> void:
     var boat := Node3D.new()
-    boat.name = "OldRowboatDiscovery"
-    _box(boat, Vector3(5.0, 0.35, 1.3), Vector3(0, 0, 0), Color(0.32, 0.19, 0.10), "BoatHull")
-    _box(boat, Vector3(3.2, 0.12, 0.18), Vector3(0, 0.35, 0), Color(0.49, 0.33, 0.18), "BoatSeat")
-    boat.position = Vector3(-12, -1.85, -5)
+    _box(boat, Vector3(4.8, 0.32, 1.25), Vector3.ZERO, Color(0.28, 0.19, 0.12), "OldBoat")
+    _box(boat, Vector3(3.0, 0.12, 0.18), Vector3(0, 0.32, 0), Color(0.44, 0.31, 0.19), "BoatSeat")
+    boat.position = Vector3(-12, -1.82, -5)
     add_child(boat)
     discovery_nodes.append(boat)
-
     var pipe := Node3D.new()
-    _cylinder(pipe, 0.32, 3.2, Vector3(0, 0, 0), Color(0.43, 0.48, 0.43))
-    _box(pipe, Vector3(2.8, 0.22, 0.22), Vector3(0, 1.2, 0), Color(0.62, 0.52, 0.32))
-    pipe.position = Vector3(13, -1.9, -7)
+    _cylinder(pipe, 0.26, 3.0, Vector3.ZERO, Color(0.36, 0.41, 0.38))
+    _box(pipe, Vector3(2.8, 0.18, 0.18), Vector3(0, 1.15, 0), Color(0.57, 0.48, 0.30))
+    pipe.position = Vector3(13, -1.8, -7)
     add_child(pipe)
     discovery_nodes.append(pipe)
-
     var cave := Node3D.new()
-    _sphere(cave, 3.5, Vector3(0, 0, 0), Color(0.28, 0.31, 0.28), Vector3(1.5, 0.55, 1.0))
-    _sphere(cave, 1.1, Vector3(0, 0.7, 0), Color(0.08, 0.16, 0.16), Vector3(1.4, 0.7, 0.9))
-    cave.position = Vector3(-3, -2.0, -11)
+    _sphere(cave, 3.3, Vector3.ZERO, Color(0.24, 0.27, 0.25), Vector3(1.5, 0.55, 1.0))
+    _sphere(cave, 1.0, Vector3(0, 0.65, 0), Color(0.06, 0.09, 0.08), Vector3(1.4, 0.7, 0.9))
+    cave.position = Vector3(-3, -1.9, -11)
     add_child(cave)
     discovery_nodes.append(cave)
-
     var spring := Node3D.new()
-    _cylinder(spring, 1.6, 0.3, Vector3(0, 0, 0), Color(0.42, 0.58, 0.54))
-    _cylinder(spring, 0.95, 0.12, Vector3(0, 0.2, 0), Color(0.17, 0.55, 0.68))
-    spring.position = Vector3(7, -2.05, 8)
+    _cylinder(spring, 1.5, 0.25, Vector3.ZERO, Color(0.38, 0.48, 0.42))
+    _cylinder(spring, 0.9, 0.1, Vector3(0, 0.18, 0), Color(0.12, 0.36, 0.37), 0.2)
+    spring.position = Vector3(7, -1.95, 8)
     add_child(spring)
     discovery_nodes.append(spring)
-
     var machine := Node3D.new()
-    _box(machine, Vector3(3.2, 2.1, 2.0), Vector3(0, 0, 0), Color(0.31, 0.39, 0.38))
-    _cylinder(machine, 0.72, 0.3, Vector3(0, 1.2, 0), Color(0.83, 0.62, 0.22))
-    machine.position = Vector3(17, -2.0, 2)
+    _box(machine, Vector3(3.0, 2.0, 2.0), Vector3.ZERO, Color(0.27, 0.33, 0.31))
+    _cylinder(machine, 0.65, 0.3, Vector3(0, 1.12, 0), Color(0.72, 0.53, 0.24))
+    machine.position = Vector3(17, -1.9, 2)
     add_child(machine)
     discovery_nodes.append(machine)
-
     for node in discovery_nodes:
         node.visible = false
 
 func _spawn_player() -> void:
     player = PLAYER_SCRIPT.new()
     player.name = "Player"
-    player.position = Vector3(0, -0.98, 29)
+    player.position = Vector3(1.5, -0.95, 28.0)
     add_child(player)
 
 func _build_hud() -> void:
@@ -353,227 +480,314 @@ func _build_hud() -> void:
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     hud.add_child(root)
 
-    var title := _label("EMPTY THE LAKE", 27, Color(0.96, 0.98, 0.97))
-    title.position = Vector2(26, 18)
+    var title := _label("EMPTY THE LAKE", 22, Color(0.94, 0.96, 0.92))
+    title.position = Vector2(22, 15)
     root.add_child(title)
-
-    stats_label = _label("", 16, Color(0.92, 0.96, 0.94))
-    stats_label.position = Vector2(28, 58)
-    stats_label.custom_minimum_size = Vector2(370, 58)
+    stats_label = _label("", 15, Color(0.92, 0.95, 0.91))
+    stats_label.position = Vector2(22, 48)
+    stats_label.custom_minimum_size = Vector2(330, 48)
     root.add_child(stats_label)
-
     progress_bar = ProgressBar.new()
-    progress_bar.position = Vector2(28, 126)
-    progress_bar.size = Vector2(340, 16)
+    progress_bar.position = Vector2(22, 104)
+    progress_bar.size = Vector2(300, 13)
     progress_bar.max_value = LAKE_TARGET
     progress_bar.show_percentage = false
     root.add_child(progress_bar)
-
-    hint_label = _label("Explore le bord du lac.", 14, Color(1.0, 0.88, 0.58))
-    hint_label.position = Vector2(28, 151)
-    hint_label.custom_minimum_size = Vector2(450, 42)
+    hint_label = _label("Approche-toi de la pompe.", 14, Color(0.95, 0.82, 0.54))
+    hint_label.position = Vector2(22, 127)
+    hint_label.custom_minimum_size = Vector2(460, 36)
     root.add_child(hint_label)
-
-    discovery_label = _label("", 15, Color(0.68, 0.92, 0.85))
-    discovery_label.position = Vector2(28, 195)
+    discovery_label = _label("", 14, Color(0.63, 0.85, 0.74))
+    discovery_label.position = Vector2(22, 166)
     root.add_child(discovery_label)
 
-    var panel := PanelContainer.new()
-    panel.position = Vector2(-292, 20)
-    panel.anchor_left = 1.0
-    panel.anchor_right = 1.0
-    panel.size = Vector2(272, 380)
-    var panel_style := StyleBoxFlat.new()
-    panel_style.bg_color = Color(0.035, 0.09, 0.11, 0.88)
-    panel_style.border_color = Color(0.35, 0.62, 0.59, 0.75)
-    panel_style.set_border_width_all(1)
-    panel_style.set_corner_radius_all(14)
-    panel_style.content_margin_left = 12
-    panel_style.content_margin_right = 12
-    panel_style.content_margin_top = 12
-    panel_style.content_margin_bottom = 12
-    panel.add_theme_stylebox_override("panel", panel_style)
-    root.add_child(panel)
+    var upgrade_toggle := _ui_button(root, "AMÉLIORATIONS", Vector2(-210, 18), Vector2(190, 48))
+    upgrade_toggle.pressed.connect(_toggle_upgrade_menu)
+    upgrade_panel = _make_panel(root, Vector2(-310, 76), Vector2(290, 330))
+    _panel_title(upgrade_panel, "ATELIER — AMÉLIORATIONS")
+    _menu_button(upgrade_panel, "Pompe renforcée", _upgrade_pump)
+    _menu_button(upgrade_panel, "Réservoir agrandi", _upgrade_capacity)
+    _menu_button(upgrade_panel, "Bottes de terrain", _upgrade_speed)
+    _menu_button(upgrade_panel, "Installer une pompe auto", _buy_auto_pump)
+    _menu_button(upgrade_panel, "Nouveau contrat", _start_new_contract)
+    _menu_button(upgrade_panel, "Fermer", _toggle_upgrade_menu)
+    upgrade_panel.visible = false
 
-    var shop_content := VBoxContainer.new()
-    shop_content.add_theme_constant_override("separation", 7)
-    panel.add_child(shop_content)
-    var shop_title := _label("ATELIER", 19, Color(0.96, 0.78, 0.36))
-    shop_content.add_child(shop_title)
-    shop_panel = shop_content
-    _shop_button("Pompe plus puissante", _upgrade_pump)
-    _shop_button("Réservoir plus grand", _upgrade_capacity)
-    _shop_button("Bottes de terrain", _upgrade_speed)
-    _shop_button("Pompe automatique", _buy_auto_pump)
-    _shop_button("Nouveau contrat (prestige)", _start_new_contract)
+    build_hint = _label("ATELIER À PROXIMITÉ — CONSTRUIRE", 13, Color(0.95, 0.80, 0.43))
+    build_hint.anchor_left = 0.5
+    build_hint.anchor_right = 0.5
+    build_hint.anchor_top = 1.0
+    build_hint.anchor_bottom = 1.0
+    build_hint.position = Vector2(-150, -220)
+    build_hint.size = Vector2(300, 30)
+    build_hint.visible = false
+    root.add_child(build_hint)
+    var build_toggle := _ui_button(root, "CONSTRUIRE", Vector2(-210, -160), Vector2(190, 52))
+    build_toggle.pressed.connect(_toggle_build_menu)
+    build_toggle.anchor_top = 1.0
+    build_toggle.anchor_bottom = 1.0
+    build_panel = _make_panel(root, Vector2(-310, -520), Vector2(290, 340))
+    build_panel.anchor_top = 1.0
+    build_panel.anchor_bottom = 1.0
+    _panel_title(build_panel, "CHANTIER — CONSTRUCTION")
+    _menu_button(build_panel, "Pompe de terrain — 180 $", _build_extra_pump)
+    _menu_button(build_panel, "Cuve de stockage — 240 $", _build_storage_tank)
+    _menu_button(build_panel, "Canalisation — 120 $", _build_pipe)
+    _menu_button(build_panel, "Abri de travail — 350 $", _build_shed)
+    _menu_button(build_panel, "Fermer le chantier", _toggle_build_menu)
+    build_panel.visible = false
 
-    pump_button = _make_action_button(root, "MAINTENIR : POMPER", Vector2(-300, -98), Vector2(270, 68))
+    pump_button = _ui_button(root, "MAINTENIR POUR POMPER", Vector2(-300, -92), Vector2(270, 66))
+    pump_button.anchor_left = 1.0
+    pump_button.anchor_right = 1.0
+    pump_button.anchor_top = 1.0
+    pump_button.anchor_bottom = 1.0
     pump_button.button_down.connect(func(): Input.action_press("pump"))
     pump_button.button_up.connect(func(): Input.action_release("pump"))
-    var sell_button := _make_action_button(root, "VENDRE L'EAU", Vector2(-300, -178), Vector2(270, 62))
-    sell_button.pressed.connect(_interact)
+    var sell_button := _ui_button(root, "VENDRE", Vector2(-300, -168), Vector2(270, 58))
+    sell_button.anchor_left = 1.0
+    sell_button.anchor_right = 1.0
+    sell_button.anchor_top = 1.0
+    sell_button.anchor_bottom = 1.0
+    sell_button.pressed.connect(_sell_water)
 
-    _add_touch_button(root, "◀", Vector2(28, -116), "move_left")
-    _add_touch_button(root, "▶", Vector2(150, -116), "move_right")
-    _add_touch_button(root, "▲", Vector2(89, -176), "move_forward")
-    _add_touch_button(root, "▼", Vector2(89, -56), "move_back")
+    _touch_move_button(root, "◀", Vector2(22, -112), "move_left")
+    _touch_move_button(root, "▶", Vector2(142, -112), "move_right")
+    _touch_move_button(root, "▲", Vector2(82, -172), "move_forward")
+    _touch_move_button(root, "▼", Vector2(82, -52), "move_back")
 
-func _label(text_value: String, font_size: int, color: Color) -> Label:
+func _label(text_value: String, size: int, color: Color) -> Label:
     var label := Label.new()
     label.text = text_value
-    label.add_theme_font_size_override("font_size", font_size)
+    label.add_theme_font_size_override("font_size", size)
     label.add_theme_color_override("font_color", color)
-    label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+    label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
     label.add_theme_constant_override("shadow_offset_x", 1)
     label.add_theme_constant_override("shadow_offset_y", 2)
     return label
 
-func _make_action_button(root: Control, text_value: String, offset: Vector2, button_size: Vector2) -> Button:
+func _ui_button(parent: Control, text_value: String, offset: Vector2, button_size: Vector2) -> Button:
     var button := Button.new()
     button.text = text_value
-    button.anchor_left = 1.0
-    button.anchor_top = 1.0
-    button.anchor_right = 1.0
-    button.anchor_bottom = 1.0
     button.position = offset
     button.size = button_size
-    button.add_theme_font_size_override("font_size", 17)
-    root.add_child(button)
+    button.add_theme_font_size_override("font_size", 14)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color(0.08, 0.15, 0.14, 0.92)
+    normal.border_color = Color(0.44, 0.55, 0.43)
+    normal.set_border_width_all(1)
+    normal.set_corner_radius_all(8)
+    button.add_theme_stylebox_override("normal", normal)
+    var hover := normal.duplicate()
+    hover.bg_color = Color(0.16, 0.25, 0.20, 0.98)
+    button.add_theme_stylebox_override("hover", hover)
+    parent.add_child(button)
     return button
 
-func _add_touch_button(root: Control, label_text: String, offset: Vector2, action: String) -> void:
+func _make_panel(parent: Control, offset: Vector2, panel_size: Vector2) -> PanelContainer:
+    var panel := PanelContainer.new()
+    panel.anchor_left = 1.0
+    panel.anchor_right = 1.0
+    panel.position = offset
+    panel.size = panel_size
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.035, 0.075, 0.068, 0.96)
+    style.border_color = Color(0.38, 0.49, 0.39, 0.9)
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(12)
+    style.content_margin_left = 12
+    style.content_margin_right = 12
+    style.content_margin_top = 12
+    style.content_margin_bottom = 12
+    panel.add_theme_stylebox_override("panel", style)
+    parent.add_child(panel)
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 7)
+    panel.add_child(column)
+    return panel
+
+func _panel_title(panel: PanelContainer, title: String) -> void:
+    var column := panel.get_child(0) as VBoxContainer
+    var label := _label(title, 16, Color(0.85, 0.75, 0.48))
+    column.add_child(label)
+
+func _menu_button(panel: PanelContainer, title: String, callback: Callable) -> void:
+    var column := panel.get_child(0) as VBoxContainer
     var button := Button.new()
-    button.text = label_text
+    button.text = title
+    button.custom_minimum_size = Vector2(250, 40)
+    button.add_theme_font_size_override("font_size", 13)
+    button.pressed.connect(callback)
+    column.add_child(button)
+
+func _touch_move_button(root: Control, title: String, offset: Vector2, action: String) -> void:
+    var button := Button.new()
+    button.text = title
+    button.position = offset
+    button.size = Vector2(54, 50)
     button.anchor_top = 1.0
     button.anchor_bottom = 1.0
-    button.position = offset
-    button.size = Vector2(56, 52)
-    button.add_theme_font_size_override("font_size", 21)
     button.button_down.connect(func(): Input.action_press(action))
     button.button_up.connect(func(): Input.action_release(action))
     root.add_child(button)
 
-func _shop_button(base_text: String, callback: Callable) -> void:
-    var button := Button.new()
-    button.text = base_text
-    button.custom_minimum_size = Vector2(240, 42)
-    button.add_theme_font_size_override("font_size", 13)
-    button.pressed.connect(callback)
-    shop_panel.add_child(button)
+func _toggle_upgrade_menu() -> void:
+    if upgrade_panel:
+        upgrade_panel.visible = not upgrade_panel.visible
+        if upgrade_panel.visible:
+            build_panel.visible = false
 
-func _interact() -> void:
-    if carried <= 0.0:
-        hint_label.text = "Tu n'as pas encore d'eau à vendre."
+func _toggle_build_menu() -> void:
+    if player.global_position.distance_to(WORKSHOP_SPOT) > 6.0:
+        hint_label.text = "Le chantier est dans l'atelier. Approche-toi du bâtiment."
         return
-    if player.global_position.distance_to(SELL_SPOT) > 7.0:
-        hint_label.text = "Rejoins le dépôt près du grand réservoir pour vendre ton eau."
+    build_panel.visible = not build_panel.visible
+    if build_panel.visible:
+        upgrade_panel.visible = false
+
+func _sell_water() -> void:
+    if player.global_position.distance_to(SELL_SPOT) > 6.0:
+        hint_label.text = "Tu dois rejoindre le dépôt pour vendre ta cargaison."
+        return
+    if carried <= 0.0:
+        hint_label.text = "Ton réservoir est vide."
         return
     var earned := carried * _sale_price()
     money += earned
-    hint_label.text = "Livraison validée : +%.1f $." % earned
     carried = 0.0
+    hint_label.text = "Livraison terminée : +%.1f $." % earned
 
 func _upgrade_pump() -> void:
-    var cost := 35.0 * pow(1.72, pump_level)
-    if not _pay(cost):
-        return
-    pump_level += 1
-    pump_rate *= 1.48
-    hint_label.text = "Pompe améliorée : débit de base %.2f L/s." % pump_rate
+    var cost := 45.0 * pow(1.68, pump_level)
+    if _pay(cost):
+        pump_level += 1
+        pump_rate *= 1.48
+        hint_label.text = "Pompe améliorée : %.2f L/s." % pump_rate
 
 func _upgrade_capacity() -> void:
-    var cost := 55.0 * pow(1.68, tank_level)
-    if not _pay(cost):
-        return
-    tank_level += 1
-    capacity *= 1.42
-    hint_label.text = "Réservoir agrandi : %.0f L." % capacity
+    var cost := 60.0 * pow(1.62, tank_level)
+    if _pay(cost):
+        tank_level += 1
+        capacity *= 1.45
+        hint_label.text = "Capacité du réservoir : %.0f L." % capacity
 
 func _upgrade_speed() -> void:
-    var cost := 90.0 * pow(1.82, speed_level)
-    if not _pay(cost):
-        return
-    speed_level += 1
-    player.move_speed += 0.8
-    hint_label.text = "Équipement amélioré : déplacements plus rapides."
+    var cost := 90.0 * pow(1.8, speed_level)
+    if _pay(cost):
+        speed_level += 1
+        player.move_speed += 0.55
+        hint_label.text = "Équipement amélioré."
 
 func _buy_auto_pump() -> void:
-    var cost := 280.0 * pow(2.05, auto_pumps)
-    if not _pay(cost):
+    var cost := 300.0 * pow(2.0, auto_pumps)
+    if _pay(cost):
+        auto_pumps += 1
+        auto_rate += 0.75 * pow(1.65, auto_pumps - 1)
+        hint_label.text = "Pompe automatique installée."
+
+func _build_extra_pump() -> void:
+    if not _pay(180.0):
         return
+    var pos := WORKSHOP_SPOT + Vector3(6.0 + float(built_count % 3) * 2.0, -0.4, 3.0 + float(built_count / 3) * 2.0)
+    _cylinder(self, 0.55, 1.3, pos, Color(0.22, 0.38, 0.39), 0.3)
+    _cylinder(self, 0.12, 1.7, pos + Vector3(0, 1.0, 0), Color(0.67, 0.68, 0.62), 0.25)
+    built_count += 1
     auto_pumps += 1
-    auto_rate += 0.75 * pow(1.65, auto_pumps - 1)
-    hint_label.text = "Pompe automatique installée : %.2f L/s." % auto_rate
+    auto_rate += 0.45
+    hint_label.text = "Pompe installée : production automatique augmentée."
+
+func _build_storage_tank() -> void:
+    if not _pay(240.0):
+        return
+    var pos := WORKSHOP_SPOT + Vector3(6.0 + float(built_count % 3) * 2.2, 0.0, -4.0)
+    _cylinder(self, 1.05, 2.5, pos, Color(0.42, 0.52, 0.51), 0.3)
+    _cylinder(self, 1.08, 0.12, pos + Vector3(0, 1.3, 0), Color(0.18, 0.25, 0.24), 0.3)
+    capacity += 35.0
+    built_count += 1
+    hint_label.text = "Cuve installée : capacité augmentée de 35 L."
+
+func _build_pipe() -> void:
+    if not _pay(120.0):
+        return
+    var pos := WORKSHOP_SPOT + Vector3(4.0, -0.25, -5.0 + float(built_count % 4) * 1.1)
+    var pipe := _cylinder(self, 0.16, 4.0, pos, Color(0.29, 0.34, 0.33), 0.3)
+    pipe.rotation.z = PI / 2.0
+    built_count += 1
+    hint_label.text = "Canalisation ajoutée au chantier."
+
+func _build_shed() -> void:
+    if not _pay(350.0):
+        return
+    var pos := WORKSHOP_SPOT + Vector3(8.0, 0.0, 7.0)
+    _box(self, Vector3(4.0, 2.7, 3.5), pos + Vector3(0, 1.1, 0), Color(0.36, 0.40, 0.35), "NewShed")
+    _box(self, Vector3(4.4, 0.2, 3.9), pos + Vector3(0, 2.5, 0), Color(0.17, 0.22, 0.20), "NewShedRoof")
+    built_count += 1
+    hint_label.text = "Abri construit."
 
 func _pay(cost: float) -> bool:
     if money < cost:
-        hint_label.text = "Il te faut %.0f $ pour cet achat." % cost
+        hint_label.text = "Fonds insuffisants : il te faut %.0f $." % cost
         return false
     money -= cost
     return true
 
 func _production_multiplier() -> float:
-    var bonus := 1.0 + float(prestige) * 0.65
+    var bonus := 1.0 + float(prestige) * 0.6
     var progress := total_removed / LAKE_TARGET
     if progress >= 0.85:
-        bonus *= 3.0
+        bonus *= 2.7
     elif progress >= 0.60:
-        bonus *= 2.0
+        bonus *= 1.9
     elif progress >= 0.30:
-        bonus *= 1.45
+        bonus *= 1.4
     return bonus
 
 func _sale_price() -> float:
-    return 0.35 * (1.0 + float(prestige) * 0.2)
+    return 0.38 * (1.0 + float(prestige) * 0.2)
 
 func _update_water(delta: float) -> void:
     var progress := clampf(total_removed / LAKE_TARGET, 0.0, 1.0)
-    var target_y := -0.55 - progress * 1.48
-    water_mesh.position.y = lerpf(water_mesh.position.y, target_y, minf(delta * 2.2, 1.0))
+    water_mesh.position.y = lerpf(water_mesh.position.y, -0.48 - progress * 1.45, minf(delta * 1.6, 1.0))
     water_mesh.visible = progress < 0.999
-    water_mesh.scale = Vector3.ONE * (1.0 - progress * 0.035)
+    water_mesh.scale = Vector3.ONE * (1.0 - progress * 0.04)
 
 func _check_discoveries() -> void:
-    var progress := total_removed / LAKE_TARGET
     var thresholds := [0.10, 0.28, 0.48, 0.70, 0.90]
-    var names := ["Une vieille barque apparaît", "Une ancienne conduite est dégagée", "Une cavité naturelle est révélée", "Une source minérale est découverte", "Une ancienne machine de pompage refait surface"]
+    var names := ["Une barque enfouie", "Une conduite ancienne", "Une cavité naturelle", "Une source minérale", "Une vieille machine"]
+    var progress := total_removed / LAKE_TARGET
     for i in range(thresholds.size()):
         if progress >= thresholds[i] and not discovered[i]:
             discovered[i] = true
             discovery_nodes[i].visible = true
             var reward := 100.0 * pow(2.0, i)
             money += reward
-            discovery_label.text = "DÉCOUVERTE : " + names[i] + "  (+%.0f $)" % reward
-            hint_label.text = "Découverte ! Explore la zone révélée pour voir ce qui a émergé."
+            discovery_label.text = "DÉCOUVERTE : " + names[i] + " — bonus %.0f $." % reward
 
 func _start_new_contract() -> void:
     if total_removed < LAKE_TARGET:
-        hint_label.text = "Termine le drainage du bassin avant de lancer un nouveau contrat."
+        hint_label.text = "Termine le drainage avant de commencer un autre contrat."
         return
     prestige += 1
     money = 0.0
     total_removed = 0.0
     carried = 0.0
-    capacity = 12.0
-    pump_rate = 0.65
+    capacity = 18.0
+    pump_rate = 0.8
     pump_level = 0
     tank_level = 0
     speed_level = 0
     auto_pumps = 0
     auto_rate = 0.0
-    player.move_speed = 5.2
+    player.move_speed = 4.8
     discovered = [false, false, false, false, false]
     for node in discovery_nodes:
         node.visible = false
-    discovery_label.text = "CONTRAT " + str(prestige + 1) + " : multiplicateur permanent x%.2f" % (1.0 + float(prestige) * 0.65)
-    hint_label.text = "Nouveau bassin ! Ton expérience permanente accélère la suite."
+    hint_label.text = "Nouveau contrat accepté. Bonus permanent x%.2f." % (1.0 + float(prestige) * 0.6)
 
 func _refresh_hud() -> void:
     if stats_label == null:
         return
     var progress := total_removed / LAKE_TARGET * 100.0
-    stats_label.text = "ARGENT  %.1f $     EAU  %.1f / %.0f L\nDRAINÉ  %.1f %%     AUTOMATISATION  %d" % [money, carried, capacity, progress, auto_pumps]
+    stats_label.text = "CAPITAL  %.0f $     CUVE  %.1f / %.0f L\nBASSIN  %.1f %%     POMPES AUTO  %d" % [money, carried, capacity, progress, auto_pumps]
     progress_bar.value = total_removed
-    var mult := _production_multiplier()
-    if pump_button != null:
-        pump_button.text = "MAINTENIR : POMPER  (%.1f L/s)" % (pump_rate * mult)
+    pump_button.text = "MAINTENIR POUR POMPER  ·  %.1f L/s" % (pump_rate * _production_multiplier())
