@@ -27,6 +27,9 @@ var stats_label: Label
 var hint_label: Label
 var progress_bar: ProgressBar
 var pump_button: Button
+var build_toggle_button: Button
+var upgrade_toggle_button: Button
+var sell_button: Button
 var upgrade_panel: PanelContainer
 var build_panel: PanelContainer
 var build_hint: Label
@@ -85,6 +88,12 @@ func _process(delta: float) -> void:
         hint_label.text = "Bassin vidé ! Retourne au bureau pour lancer un nouveau contrat."
     if build_hint:
         build_hint.visible = near_workshop
+    if build_toggle_button:
+        build_toggle_button.visible = near_workshop
+    if sell_button:
+        sell_button.visible = near_sell
+    if pump_button:
+        pump_button.visible = near_water
     _refresh_hud()
 
 func _setup_input() -> void:
@@ -501,8 +510,10 @@ func _build_hud() -> void:
     discovery_label.position = Vector2(22, 166)
     root.add_child(discovery_label)
 
-    var upgrade_toggle := _ui_button(root, "AMÉLIORATIONS", Vector2(-210, 18), Vector2(190, 48))
-    upgrade_toggle.pressed.connect(_toggle_upgrade_menu)
+    upgrade_toggle_button = _ui_button(root, "AMÉLIORATIONS", Vector2(-210, 18), Vector2(190, 48))
+    upgrade_toggle_button.anchor_left = 1.0
+    upgrade_toggle_button.anchor_right = 1.0
+    upgrade_toggle_button.pressed.connect(_toggle_upgrade_menu)
     upgrade_panel = _make_panel(root, Vector2(-310, 76), Vector2(290, 330))
     _panel_title(upgrade_panel, "ATELIER — AMÉLIORATIONS")
     _menu_button(upgrade_panel, "Pompe renforcée", _upgrade_pump)
@@ -522,10 +533,13 @@ func _build_hud() -> void:
     build_hint.size = Vector2(300, 30)
     build_hint.visible = false
     root.add_child(build_hint)
-    var build_toggle := _ui_button(root, "CONSTRUIRE", Vector2(-210, -160), Vector2(190, 52))
-    build_toggle.pressed.connect(_toggle_build_menu)
-    build_toggle.anchor_top = 1.0
-    build_toggle.anchor_bottom = 1.0
+    build_toggle_button = _ui_button(root, "CONSTRUIRE", Vector2(-210, -160), Vector2(190, 52))
+    build_toggle_button.pressed.connect(_toggle_build_menu)
+    build_toggle_button.anchor_left = 1.0
+    build_toggle_button.anchor_right = 1.0
+    build_toggle_button.anchor_top = 1.0
+    build_toggle_button.anchor_bottom = 1.0
+    build_toggle_button.visible = false
     build_panel = _make_panel(root, Vector2(-310, -520), Vector2(290, 340))
     build_panel.anchor_top = 1.0
     build_panel.anchor_bottom = 1.0
@@ -544,12 +558,13 @@ func _build_hud() -> void:
     pump_button.anchor_bottom = 1.0
     pump_button.button_down.connect(func(): Input.action_press("pump"))
     pump_button.button_up.connect(func(): Input.action_release("pump"))
-    var sell_button := _ui_button(root, "VENDRE", Vector2(-300, -168), Vector2(270, 58))
+    sell_button = _ui_button(root, "VENDRE", Vector2(-300, -168), Vector2(270, 58))
     sell_button.anchor_left = 1.0
     sell_button.anchor_right = 1.0
     sell_button.anchor_top = 1.0
     sell_button.anchor_bottom = 1.0
     sell_button.pressed.connect(_sell_water)
+    sell_button.visible = false
 
     _touch_move_button(root, "◀", Vector2(22, -112), "move_left")
     _touch_move_button(root, "▶", Vector2(142, -112), "move_right")
