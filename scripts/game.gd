@@ -291,12 +291,25 @@ void fragment() {
 func _make_lake_basin() -> void:
     _box(self, Vector3(52, 0.7, 42), Vector3(0, -2.35, 0), Color(0.32, 0.30, 0.23), "LakeBed")
     _box(self, Vector3(49, 0.12, 39), Vector3(0, -1.96, 0), Color(0.46, 0.40, 0.29), "WetSand")
+    var rock_mesh := SphereMesh.new()
+    rock_mesh.radius = 1.0
+    rock_mesh.height = 2.0
+    var rock_mm := MultiMesh.new()
+    rock_mm.mesh = rock_mesh
+    rock_mm.transform_format = MultiMesh.TRANSFORM_3D
+    rock_mm.instance_count = 50
     for i in range(50):
         var angle := TAU * float(i) / 50.0
         var x := cos(angle) * 26.0
         var z := sin(angle) * 21.0
-        var rock := _sphere(self, 0.9 + float(i % 4) * 0.32, Vector3(x, -0.65, z), Color(0.36, 0.38, 0.34), Vector3(1.7, 0.55, 1.0))
-        rock.rotation.y = angle
+        var scale_value := 0.85 + float(i % 4) * 0.25
+        var basis := Basis(Vector3.UP, angle).scaled(Vector3(1.7 * scale_value, 0.55 * scale_value, scale_value))
+        rock_mm.set_instance_transform(i, Transform3D(basis, Vector3(x, -0.65, z)))
+    var rocks := MultiMeshInstance3D.new()
+    rocks.multimesh = rock_mm
+    rocks.material_override = _mat(Color(0.36, 0.38, 0.34), 1.0)
+    rocks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(rocks)
 
 func _create_water() -> void:
     water_mesh = MeshInstance3D.new()
@@ -409,10 +422,14 @@ func _build_forests() -> void:
     var trunks := MultiMeshInstance3D.new()
     trunks.multimesh = trunk_mm
     trunks.material_override = trunk_material
+    trunks.visibility_range_end = 125.0
+    trunks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(trunks)
     var crowns := MultiMeshInstance3D.new()
     crowns.multimesh = crown_mm
     crowns.material_override = crown_material
+    crowns.visibility_range_end = 125.0
+    crowns.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(crowns)
 
 func _build_reeds() -> void:
@@ -436,14 +453,27 @@ func _build_reeds() -> void:
     add_child(reeds)
 
 func _build_rocks() -> void:
+    var rock_mesh := SphereMesh.new()
+    rock_mesh.radius = 1.0
+    rock_mesh.height = 2.0
+    var instances := MultiMesh.new()
+    instances.mesh = rock_mesh
+    instances.transform_format = MultiMesh.TRANSFORM_3D
+    instances.instance_count = 90
     for i in range(90):
         var angle := float(i) * 2.399963
         var radius := 32.0 + float((i * 19) % 55)
         var x := cos(angle) * radius
         var z := sin(angle) * radius
         var size := 0.5 + float(i % 5) * 0.28
-        var rock := _sphere(self, size, Vector3(x, -1.05 + size * 0.25, z), Color(0.32, 0.34, 0.31), Vector3(1.4, 0.65, 1.1), 1.0)
-        rock.rotation.y = angle
+        var basis := Basis(Vector3.UP, angle).scaled(Vector3(1.4 * size, 0.65 * size, 1.1 * size))
+        instances.set_instance_transform(i, Transform3D(basis, Vector3(x, -1.05 + size * 0.25, z)))
+    var rock_field := MultiMeshInstance3D.new()
+    rock_field.multimesh = instances
+    rock_field.material_override = _mat(Color(0.32, 0.34, 0.31), 1.0)
+    rock_field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    rock_field.visibility_range_end = 105.0
+    add_child(rock_field)
 
 func _build_distant_ridges() -> void:
     for i in range(16):
