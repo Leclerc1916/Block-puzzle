@@ -34,11 +34,11 @@ func _process(delta: float) -> void:
     if Input.is_action_just_pressed("interact"):
         _interact()
     if near_water and pumping and total_removed < LAKE_TARGET:
-        var amount := min(pump_rate * delta, capacity - carried)
+        var amount: float = minf(pump_rate * delta, capacity - carried)
         if amount > 0.0:
             carried += amount
     if auto_pumps > 0 and total_removed < LAKE_TARGET:
-        var automated := min(auto_rate * auto_pumps * delta, LAKE_TARGET - total_removed)
+        var automated: float = minf(auto_rate * auto_pumps * delta, LAKE_TARGET - total_removed)
         total_removed += automated
         money += automated * 0.035
     _update_water()
@@ -315,7 +315,7 @@ func _buy_auto_pump() -> void:
     hint_label.text = "Pompe automatique installée : %.1f L/s." % (auto_rate * auto_pumps)
 
 func _update_water() -> void:
-    var progress := clamp(total_removed / LAKE_TARGET, 0.0, 1.0)
+    var progress: float = clampf(total_removed / LAKE_TARGET, 0.0, 1.0)
     water_mesh.position.y = 0.48 - progress * 0.42
     water_mesh.scale.y = max(0.08, 1.0 - progress * 0.72)
 
