@@ -424,7 +424,7 @@ func _build_forests() -> void:
         trunk_mm.set_instance_transform(i, Transform3D(trunk_basis, base + lean))
         trunk_mm.set_instance_color(i, Color(0.72 + float(i % 5) * 0.035, 0.68, 0.59))
 
-        var crown_height := 3.25 * height_scale
+        var crown_height := 4.15 * height_scale
         var crown_width := 1.35 * height_scale
         var offsets := [
             Vector3(0.0, crown_height, 0.0),
@@ -441,7 +441,7 @@ func _build_forests() -> void:
                 size * (0.88 + float(j % 3) * 0.08),
                 size * (0.92 + cos(seed * 0.8 + float(j)) * 0.1))
             )
-            var cluster_pos := base + lean + offsets[j] * height_scale
+            var cluster_pos := base + lean + offsets[j]
             foliage_mm.set_instance_transform(idx, Transform3D(cluster_basis, cluster_pos))
             foliage_mm.set_instance_color(idx, foliage_colors[(i + j) % foliage_colors.size()])
 
