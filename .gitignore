@@ -1,7 +1,5 @@
-.gradle/
-.idea/
-local.properties
-/build/
-**/build/
-*.iml
-.DS_Store
+.godot/
+.import/
+build/
+.export/
+*.tmp
