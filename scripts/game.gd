@@ -241,7 +241,43 @@ func _make_ground() -> void:
     plane.subdivide_depth = 32
     ground.mesh = plane
     ground.position.y = -1.38
-    ground.material_override = _mat(Color(0.22, 0.29, 0.20), 1.0)
+    var ground_shader := Shader.new()
+    ground_shader.code = """
+shader_type spatial;
+varying vec3 world_pos;
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+float value_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void vertex() {
+    world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+    vec2 p = world_pos.xz * 0.22;
+    float n = value_noise(p) * 0.55 + value_noise(p * 2.7) * 0.28 + value_noise(p * 7.0) * 0.17;
+    vec3 grass_dark = vec3(0.105, 0.16, 0.095);
+    vec3 grass_light = vec3(0.28, 0.32, 0.19);
+    vec3 soil = vec3(0.25, 0.22, 0.16);
+    vec3 grass = mix(grass_dark, grass_light, smoothstep(0.2, 0.82, n));
+    float patches = smoothstep(0.61, 0.82, value_noise(p * 0.42 + 7.1));
+    ALBEDO = mix(grass, soil, patches * 0.28);
+    ROUGHNESS = 0.98;
+}
+"""
+    var ground_material := ShaderMaterial.new()
+    ground_material.shader = ground_shader
+    ground.material_override = ground_material
     add_child(ground)
     var body := StaticBody3D.new()
     body.position.y = -1.38
@@ -418,7 +454,6 @@ func _build_distant_ridges() -> void:
         ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_world_barriers() -> void:
-    var wall_material := _mat(Color(0.16, 0.22, 0.17))
     var walls := [
         [Vector3(0, 12, -WORLD_LIMIT), Vector3(WORLD_LIMIT * 2.0, 28, 2)],
         [Vector3(0, 12, WORLD_LIMIT), Vector3(WORLD_LIMIT * 2.0, 28, 2)],
@@ -434,12 +469,7 @@ func _build_world_barriers() -> void:
         collision.shape = shape
         wall.add_child(collision)
         add_child(wall)
-        var visual := MeshInstance3D.new()
-        var mesh := BoxMesh.new()
-        mesh.size = item[1]
-        visual.mesh = mesh
-        visual.material_override = wall_material
-        wall.add_child(visual)
+
 
 func _build_discoveries() -> void:
     var boat := Node3D.new()
