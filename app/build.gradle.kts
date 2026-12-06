@@ -9,8 +9,8 @@ android {
         applicationId = "fr.tuneshelf.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -18,4 +18,6 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-dependencies { }
+dependencies {
+    implementation("org.mozilla.geckoview:geckoview:140.0.20250707120347")
+}
