@@ -12,6 +12,12 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.mozilla.geckoview.WebResponse
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
@@ -25,6 +31,7 @@ class MusicBrowserActivity : Activity() {
     private lateinit var session: GeckoSession
     private var canGoBack = false
     private var currentPageUrl = "https://music.youtube.com/"
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +82,53 @@ class MusicBrowserActivity : Activity() {
                 return if (allowed) GeckoResult.allow() else GeckoResult.deny()
             }
             override fun onCanGoBack(session: GeckoSession, value: Boolean) { canGoBack = value }
+        })
+        session.setContentDelegate(object : GeckoSession.ContentDelegate {
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                val sourceHost = Uri.parse(currentPageUrl).host?.lowercase().orEmpty()
+                val mime = response.headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value
+                    ?.substringBefore(";")?.lowercase().orEmpty()
+                val rawName = response.headers.entries.firstOrNull { it.key.equals("content-disposition", true) }?.value
+                    ?.substringAfter("filename=", "")?.trim()?.trim('"')
+                val urlName = Uri.parse(response.uri).lastPathSegment
+                val name = (rawName?.takeIf { it.isNotBlank() } ?: urlName ?: "fichier_" + System.currentTimeMillis())
+                    .substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_")
+                val extension = name.substringAfterLast('.', "").lowercase()
+                val isAudio = mime.startsWith("audio/") || extension in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma")
+                // Do not turn YouTube Music or NoTube playback/conversion into downloadable audio.
+                if (isAudio && (sourceHost == "youtube.com" || sourceHost.endsWith(".youtube.com") ||
+                        sourceHost == "notube.io" || sourceHost.endsWith(".notube.io") ||
+                        sourceHost == "notube.net" || sourceHost.endsWith(".notube.net"))) {
+                    runOnUiThread {
+                        Toast.makeText(this@MusicBrowserActivity,
+                            "Téléchargement audio indisponible depuis YouTube Music/NoTube.", Toast.LENGTH_LONG).show()
+                    }
+                    response.body?.close()
+                    return
+                }
+                val body = response.body
+                if (body == null) {
+                    runOnUiThread { Toast.makeText(this@MusicBrowserActivity, "Fichier indisponible.", Toast.LENGTH_SHORT).show() }
+                    return
+                }
+                downloadExecutor.execute {
+                    try {
+                        val folder = File(filesDir, if (isAudio) "music" else "downloads").apply { mkdirs() }
+                        val safeName = if (isAudio && extension.isBlank()) "$name.mp3" else name
+                        val target = File(folder, UUID.randomUUID().toString() + "_" + safeName)
+                        body.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                        if (isAudio) addAudioToLibrary(target, safeName.substringBeforeLast('.', safeName))
+                        runOnUiThread {
+                            Toast.makeText(this@MusicBrowserActivity,
+                                if (isAudio) "Musique enregistrée dans TuneShelf." else "Fichier enregistré dans TuneShelf.",
+                                Toast.LENGTH_LONG).show()
+                        }
+                    } catch (_: Exception) {
+                        try { body.close() } catch (_: Exception) {}
+                        runOnUiThread { Toast.makeText(this@MusicBrowserActivity, "Échec du téléchargement.", Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
         })
         session.setMediaSessionDelegate(object : org.mozilla.geckoview.MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
@@ -128,7 +182,18 @@ class MusicBrowserActivity : Activity() {
             session.close()
             GeckoBrowserPlaybackService.attach(null)
         }
+        downloadExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun addAudioToLibrary(file: File, title: String) {
+        try {
+            val prefs = getSharedPreferences("local_music", MODE_PRIVATE)
+            val library = JSONArray(prefs.getString("library", "[]"))
+            library.put(JSONObject().put("id", UUID.randomUUID().toString())
+                .put("title", title).put("file", file.name))
+            prefs.edit().putString("library", library.toString()).apply()
+        } catch (_: Exception) {}
     }
 
     private fun copyCurrentLink() {
