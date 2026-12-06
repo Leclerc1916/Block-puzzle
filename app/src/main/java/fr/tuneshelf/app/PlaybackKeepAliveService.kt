@@ -23,6 +23,8 @@ class PlaybackKeepAliveService : Service() {
     private var titles: Array<String> = emptyArray()
     private var index = 0
     private var prepared = false
+    private var repeatMode = 0 // 0 off, 1 playlist, 2 current track
+    private var shuffleEnabled = false
 
     override fun onCreate() {
         super.onCreate()
@@ -58,6 +60,9 @@ class PlaybackKeepAliveService : Service() {
             ACTION_NEXT -> next()
             ACTION_PREVIOUS -> previous()
             ACTION_STOP -> stopPlayback()
+            ACTION_CYCLE_REPEAT -> { repeatMode = (repeatMode + 1) % 3; publishUiState() }
+            ACTION_TOGGLE_SHUFFLE -> { shuffleEnabled = !shuffleEnabled; publishUiState() }
+            ACTION_REQUEST_STATE -> publishUiState()
         }
         return START_NOT_STICKY
     }
@@ -79,14 +84,16 @@ class PlaybackKeepAliveService : Service() {
                 it.start()
                 publishState(PlaybackState.STATE_PLAYING)
                 updateNotification()
+                publishUiState()
             }
-            setOnCompletionListener { next() }
+            setOnCompletionListener { onTrackCompleted() }
             setOnErrorListener { _, _, _ -> next(); true }
             try {
                 setDataSource(file.absolutePath)
                 prepareAsync()
                 publishState(PlaybackState.STATE_CONNECTING)
                 updateNotification()
+                publishUiState()
             } catch (_: Exception) {
                 next()
             }
@@ -95,7 +102,15 @@ class PlaybackKeepAliveService : Service() {
 
     private fun next() {
         if (paths.isEmpty()) return
-        if (index + 1 < paths.size) playIndex(index + 1) else stopPlayback()
+        val nextIndex = if (shuffleEnabled && paths.size > 1) {
+            (paths.indices.filter { it != index }).random()
+        } else if (index + 1 < paths.size) index + 1
+        else if (repeatMode == 1) 0 else -1
+        if (nextIndex >= 0) playIndex(nextIndex) else stopPlayback()
+    }
+
+    private fun onTrackCompleted() {
+        if (repeatMode == 2) playIndex(index) else next()
     }
 
     private fun previous() {
@@ -127,6 +142,16 @@ class PlaybackKeepAliveService : Service() {
                 PlaybackState.ACTION_SEEK_TO)
             .setState(state, position, if (state == PlaybackState.STATE_PLAYING) 1f else 0f)
             .build())
+    }
+
+    private fun publishUiState() {
+        val state = if (player?.isPlaying == true) "Lecture en cours"
+            else if (prepared) "En pause" else if (paths.isNotEmpty()) "Chargement…" else "Choisis une musique"
+        sendBroadcast(Intent(ACTION_STATE).setPackage(packageName)
+            .putExtra(EXTRA_NOW_TITLE, titles.getOrNull(index) ?: "Aucun morceau en cours")
+            .putExtra(EXTRA_NOW_STATE, state)
+            .putExtra(EXTRA_REPEAT, repeatMode)
+            .putExtra(EXTRA_SHUFFLE, shuffleEnabled))
     }
 
     private fun buildNotification(): Notification {
@@ -195,6 +220,14 @@ class PlaybackKeepAliveService : Service() {
         const val ACTION_NEXT = "fr.tuneshelf.NEXT"
         const val ACTION_PREVIOUS = "fr.tuneshelf.PREVIOUS"
         const val ACTION_STOP = "fr.tuneshelf.STOP"
+        const val ACTION_CYCLE_REPEAT = "fr.tuneshelf.CYCLE_REPEAT"
+        const val ACTION_TOGGLE_SHUFFLE = "fr.tuneshelf.TOGGLE_SHUFFLE"
+        const val ACTION_REQUEST_STATE = "fr.tuneshelf.REQUEST_STATE"
+        const val ACTION_STATE = "fr.tuneshelf.PLAYER_STATE"
+        const val EXTRA_NOW_TITLE = "now_title"
+        const val EXTRA_NOW_STATE = "now_state"
+        const val EXTRA_REPEAT = "repeat_mode"
+        const val EXTRA_SHUFFLE = "shuffle_enabled"
         const val EXTRA_PATHS = "paths"
         const val EXTRA_TITLES = "titles"
         const val EXTRA_INDEX = "index"
