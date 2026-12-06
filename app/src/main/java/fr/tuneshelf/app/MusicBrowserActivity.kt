@@ -1,6 +1,7 @@
 package fr.tuneshelf.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,6 +33,7 @@ class MusicBrowserActivity : Activity() {
     private var canGoBack = false
     private var currentPageUrl = "https://music.youtube.com/"
     private var pendingPageUrl: String? = null
+    private var lastRequestedUrl = "Aucune navigation détectée pour le moment."
     private val downloadExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +65,7 @@ class MusicBrowserActivity : Activity() {
         header.addView(control("↻") { session.reload() })
         header.addView(control("Copier URL") { copyCurrentLink() })
         header.addView(control("Télécharger") { openTestPage() })
+        header.addView(control("Débug") { showDebugMenu() })
         header.addView(TextView(this).apply {
             text = "YouTube Music"; setTextColor(Color.WHITE); textSize = 15f
             gravity = Gravity.CENTER
@@ -76,6 +79,7 @@ class MusicBrowserActivity : Activity() {
             .build())
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+                lastRequestedUrl = request.uri
                 val allowed = allowed(request.uri)
                 if (!allowed) runOnUiThread {
                     Toast.makeText(this@MusicBrowserActivity, "Navigation bloquée : ${Uri.parse(request.uri).host ?: request.uri}", Toast.LENGTH_LONG).show()
@@ -184,6 +188,7 @@ class MusicBrowserActivity : Activity() {
         setContentView(root)
         val url = intent.getStringExtra(EXTRA_URL) ?: "https://music.youtube.com/"
         currentPageUrl = if (allowed(url)) url else "https://music.youtube.com/"
+        lastRequestedUrl = currentPageUrl
         session.loadUri(currentPageUrl)
     }
 
@@ -237,8 +242,28 @@ class MusicBrowserActivity : Activity() {
     // Change TEST_PAGE_URL below to configure the destination of the second button.
     private fun openTestPage() {
         pendingPageUrl = null
+        lastRequestedUrl = TEST_PAGE_URL
         session.loadUri(TEST_PAGE_URL)
-        Toast.makeText(this, "Ouverture de la page de test…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Ouverture de la page configurée…", Toast.LENGTH_SHORT).show()
+    }
+
+    // Shows the exact last URL GeckoView attempted to navigate to, including blocked redirects.
+    private fun showDebugMenu() {
+        val requested = lastRequestedUrl
+        val message = "Dernière URL demandée :\\n\\n$requested\\n\\nPage actuellement affichée :\\n$currentPageUrl"
+        AlertDialog.Builder(this)
+            .setTitle("Débogage des navigations")
+            .setMessage(message)
+            .setPositiveButton("Copier l'URL demandée") { _, _ -> copyUrl(requested, "URL demandée") }
+            .setNeutralButton("Copier la page actuelle") { _, _ -> copyUrl(currentPageUrl, "Page actuelle") }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun copyUrl(url: String, label: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, url))
+        Toast.makeText(this, "URL copiée.", Toast.LENGTH_SHORT).show()
     }
 
     private fun allowed(value: String): Boolean = try {
