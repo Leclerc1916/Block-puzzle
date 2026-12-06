@@ -74,7 +74,6 @@ class MusicBrowserActivity : Activity() {
             .build())
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
-                currentPageUrl = request.uri
                 val allowed = allowed(request.uri)
                 if (!allowed) runOnUiThread {
                     Toast.makeText(this@MusicBrowserActivity, "Navigation bloquée : ${Uri.parse(request.uri).host ?: request.uri}", Toast.LENGTH_LONG).show()
@@ -85,6 +84,8 @@ class MusicBrowserActivity : Activity() {
         })
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                // Track the URL that GeckoView actually starts loading, not a requested destination.
+                currentPageUrl = url
                 val host = Uri.parse(url).host ?: url
                 if (host.contains("notube", ignoreCase = true)) {
                     runOnUiThread {
@@ -223,8 +224,7 @@ class MusicBrowserActivity : Activity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
         Toast.makeText(this, "Lien copié. Ouverture de la page de test…", Toast.LENGTH_SHORT).show()
-        currentPageUrl = "https://youtube.com/"
-        session.loadUri(currentPageUrl)
+        session.loadUri("https://youtube.com/")
     }
 
     private fun allowed(value: String): Boolean = try {
