@@ -196,6 +196,36 @@ class MainActivity : Activity() {
             val session = GeckoSession(sessionSettings)
             browserSession = session
             session.setContentDelegate(object : GeckoSession.ContentDelegate {})
+            session.setMediaSessionDelegate(object : org.mozilla.geckoview.MediaSession.Delegate {
+                override fun onActivated(
+                    session: GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession
+                ) {
+                    PlaybackKeepAliveService.attachGeckoSession(mediaSession)
+                }
+
+                override fun onPlay(
+                    session: GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession
+                ) {
+                    PlaybackKeepAliveService.attachGeckoSession(mediaSession)
+                    PlaybackKeepAliveService.notifyPlaybackPlaying()
+                }
+
+                override fun onPause(
+                    session: GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession
+                ) {
+                    PlaybackKeepAliveService.notifyPlaybackPaused()
+                }
+
+                override fun onStop(
+                    session: GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession
+                ) {
+                    PlaybackKeepAliveService.notifyPlaybackStopped()
+                }
+            })
             session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
                 override fun onLoadRequest(
                     session: GeckoSession,
