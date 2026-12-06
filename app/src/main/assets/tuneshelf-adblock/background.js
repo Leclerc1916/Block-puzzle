@@ -23,13 +23,13 @@ function makeRegex(pattern, matchCase) {
    const domain = cut < 0 ? source : source.slice(0,cut);
    const rest = cut < 0 ? "" : source.slice(cut);
    const escaped = domain.replace(/[.+?^{}()|[\]\\]/g,"\\$&");
-   source = "^[a-z][a-z0-9+.-]*:\\/\\/([^/?#]*\\.)?" + escaped + rest;
- } else if (source.startsWith("|")) { source = source.slice(1); prefix = "^"; }
- if (source.endsWith("|")) { source = source.slice(0,-1); suffix = "$"; }
- if (!source.startsWith("^[a-z]")) {
-   source = source.replace(/[.+?^{}()|[\]\\]/g,"\\$&");
+   const restRegex = rest.replace(/[.+?{}()[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\^/g,"(?:[^a-zA-Z0-9_.%-]|$)");
+   source = "^[a-z][a-z0-9+.-]*:\\/\\/([^/?#]*\\.)?" + escaped + restRegex;
+ } else {
+   if (source.startsWith("|")) { source = source.slice(1); prefix = "^"; }
+   if (source.endsWith("|")) { source = source.slice(0,-1); suffix = "$"; }
+   source = source.replace(/[.+?{}()[\]\\]/g,"\\$&").replace(/\*/g,".*").replace(/\^/g,"(?:[^a-zA-Z0-9_.%-]|$)");
  }
- source = source.replace(/\*/g,".*").replace(/\^/g,"(?:[^a-zA-Z0-9_.%-]|$)");
  try { return new RegExp(prefix + source + suffix, matchCase ? "" : "i"); } catch (_) { return null; }
 }
 function parseOptions(raw) {
@@ -101,14 +101,14 @@ function blocked(d) {
  }
  // Known external ad delivery hosts; don't block YouTube media/CDN hosts.
  if(protectedHost(h))return false;
- let except=false, important=false;
+ let except=false, important=false, normalBlock=false;
  for(const r of rules) {
    if(!matchesOptions(r,d,p,h) || !r.regex.test(d.url))continue;
    if(r.exception)except=true;
    else if(r.options.important)important=true;
-   else return true;
+   else normalBlock=true;
  }
- return important && !except;
+ return important || (normalBlock && !except);
 }
 function cosmeticSelectors(url) {
  const page=host(url), hide=new Set(), allow=new Set();
