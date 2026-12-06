@@ -18,3 +18,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
+dependencies {
+    implementation("org.mozilla.geckoview:geckoview-stable:161.0.20261130185826")
+}
