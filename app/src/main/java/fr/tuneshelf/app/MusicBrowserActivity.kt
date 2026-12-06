@@ -250,7 +250,7 @@ class MusicBrowserActivity : Activity() {
     // Shows the exact last URL GeckoView attempted to navigate to, including blocked redirects.
     private fun showDebugMenu() {
         val requested = lastRequestedUrl
-        val message = "Dernière URL demandée :\\n\\n$requested\\n\\nPage actuellement affichée :\\n$currentPageUrl"
+        val message = "Dernière URL demandée :\n\n$requested\n\nPage actuellement affichée :\n$currentPageUrl"
         AlertDialog.Builder(this)
             .setTitle("Débogage des navigations")
             .setMessage(message)
