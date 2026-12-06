@@ -22,6 +22,8 @@ import java.net.URLEncoder
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
@@ -184,8 +186,19 @@ class MainActivity : Activity() {
         }
         root.addView(browserAddress)
 
-        val runtime = geckoRuntime ?: GeckoRuntime.create(applicationContext).also {
-            geckoRuntime = it
+        val runtime = geckoRuntime ?: run {
+            // Protection intégrée de GeckoView : bloque les catégories connues
+            // de traqueurs publicitaires, analytiques et sociaux.
+            // On évite le mode strict pour limiter les risques de casser YouTube Music.
+            val contentBlocking = ContentBlocking.Settings.Builder()
+                .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
+                .build()
+            val runtimeSettings = GeckoRuntimeSettings.Builder()
+                .contentBlocking(contentBlocking)
+                .build()
+            GeckoRuntime.create(applicationContext, runtimeSettings).also {
+                geckoRuntime = it
+            }
         }
         if (browserSession == null) {
             val sessionSettings = GeckoSessionSettings.Builder()
