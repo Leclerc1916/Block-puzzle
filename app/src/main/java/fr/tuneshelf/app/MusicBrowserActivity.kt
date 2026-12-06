@@ -24,6 +24,7 @@ import org.mozilla.geckoview.GeckoView
 class MusicBrowserActivity : Activity() {
     private lateinit var session: GeckoSession
     private var canGoBack = false
+    private var currentPageUrl = "https://music.youtube.com/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +67,7 @@ class MusicBrowserActivity : Activity() {
             .build())
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny> {
+                currentPageUrl = request.uri
                 val allowed = allowed(request.uri)
                 if (!allowed) runOnUiThread {
                     Toast.makeText(this@MusicBrowserActivity, "Site bloqué : navigateur réservé à YouTube Music.", Toast.LENGTH_SHORT).show()
@@ -97,7 +99,8 @@ class MusicBrowserActivity : Activity() {
         root.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         val url = intent.getStringExtra(EXTRA_URL) ?: "https://music.youtube.com/"
-        if (allowed(url)) session.loadUri(url) else session.loadUri("https://music.youtube.com/")
+        currentPageUrl = if (allowed(url)) url else "https://music.youtube.com/"
+        session.loadUri(currentPageUrl)
     }
 
     override fun onStart() {
@@ -129,7 +132,7 @@ class MusicBrowserActivity : Activity() {
     }
 
     private fun copyCurrentLink() {
-        val link = session.currentUri ?: "https://music.youtube.com/"
+        val link = currentPageUrl
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
         Toast.makeText(this, "Lien copié. Ouverture de NoTube…", Toast.LENGTH_SHORT).show()
