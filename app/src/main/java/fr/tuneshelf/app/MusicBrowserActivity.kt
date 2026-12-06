@@ -222,8 +222,8 @@ class MusicBrowserActivity : Activity() {
         val link = currentPageUrl
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
-        Toast.makeText(this, "Lien copié. Ouverture de NoTube…", Toast.LENGTH_SHORT).show()
-        currentPageUrl = "https://notube.io/"
+        Toast.makeText(this, "Lien copié. Ouverture de la page de test…", Toast.LENGTH_SHORT).show()
+        currentPageUrl = "https://example.com/"
         session.loadUri(currentPageUrl)
     }
 
