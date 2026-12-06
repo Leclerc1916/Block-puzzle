@@ -7,6 +7,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -32,8 +36,8 @@ class MainActivity : Activity() {
     private lateinit var subtitle: TextView
     private lateinit var nowTitle: TextView
     private lateinit var nowState: TextView
-    private lateinit var repeatControl: TextView
-    private lateinit var shuffleControl: TextView
+    private lateinit var repeatControl: PlayerIconView
+    private lateinit var shuffleControl: PlayerIconView
     private var receiverRegistered = false
     private val playerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -85,15 +89,15 @@ class MainActivity : Activity() {
         playerCard.addView(nowTitle)
         playerCard.addView(nowState)
         val playerActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        playerActions.addView(chip("⏮") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) })
-        playerActions.addView(chip("▶ / ⏸") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6); rightMargin = dp(6) })
-        playerActions.addView(chip("⏭") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
-        playerActions.addView(chip("⏹") { sendPlayerAction(PlaybackKeepAliveService.ACTION_STOP) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        playerActions.addView(iconButton("previous") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) })
+        playerActions.addView(iconButton("play") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
+        playerActions.addView(iconButton("next") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
+        playerActions.addView(iconButton("stop") { sendPlayerAction(PlaybackKeepAliveService.ACTION_STOP) }, LinearLayout.LayoutParams(-2, dp(42)).apply { leftMargin = dp(8) })
         playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        repeatControl = chip("🔁") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
-        shuffleControl = chip("🔀") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
+        repeatControl = iconButton("repeat") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
+        shuffleControl = iconButton("shuffle") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
         modes.addView(repeatControl, LinearLayout.LayoutParams(0, -2, 1f))
         modes.addView(shuffleControl, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         playerCard.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -209,12 +213,8 @@ class MainActivity : Activity() {
     }
 
     private fun updatePlayerControls(repeat: Int, shuffle: Boolean) {
-        repeatControl.text = when (repeat) {
-            1 -> "🔁"
-            2 -> "🔂"
-            else -> "🔁̸"
-        }
-        shuffleControl.text = if (shuffle) "🔀" else "🔀̸"
+        repeatControl.mode = repeat
+        shuffleControl.active = shuffle
     }
 
     private fun openMusicBrowser() {
@@ -394,6 +394,52 @@ class MainActivity : Activity() {
         setPadding(dp(12), dp(9), dp(12), dp(9))
         background = rounded(0xFF303A33.toInt(), 18)
         setOnClickListener { action() }
+    }
+
+    private fun iconButton(icon: String, action: () -> Unit): PlayerIconView = PlayerIconView(this, icon).apply {
+        setOnClickListener { action() }
+    }
+
+    private class PlayerIconView(context: Context, private val icon: String) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2.2f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        var mode: Int = 0
+            set(value) { field = value; invalidate() }
+        var active: Boolean = false
+            set(value) { field = value; invalidate() }
+        private val density = resources.displayMetrics.density
+        init {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            background = GradientDrawable().apply { setColor(Color.rgb(48,58,51)); cornerRadius = dp(14).toFloat() }
+            isClickable = true; isFocusable = true
+            contentDescription = when(icon) { "previous" -> "Précédent"; "next" -> "Suivant"; "play" -> "Lecture ou pause"; "stop" -> "Arrêter"; "repeat" -> "Répétition"; else -> "Lecture aléatoire" }
+        }
+        private fun dp(v:Int) = (v*density).toInt()
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val old = paint.color
+            paint.color = if ((icon == "repeat" && mode != 0) || (icon == "shuffle" && active)) Color.rgb(156,235,84) else Color.WHITE
+            paint.style = Paint.Style.STROKE
+            val cx = width/2f; val cy = height/2f; val s = density
+            fun line(x1:Float,y1:Float,x2:Float,y2:Float) = canvas.drawLine(cx+x1*s,cy+y1*s,cx+x2*s,cy+y2*s,paint)
+            fun arrow(points: Array<Pair<Float,Float>>) { val p=Path(); p.moveTo(cx+points[0].first*s,cy+points[0].second*s); for(i in 1 until points.size) p.lineTo(cx+points[i].first*s,cy+points[i].second*s); canvas.drawPath(p,paint) }
+            when(icon) {
+                "play" -> { paint.style=Paint.Style.FILL; val p=Path().apply { moveTo(cx-4*s,cy-7*s); lineTo(cx+7*s,cy); lineTo(cx-4*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
+                "stop" -> { paint.style=Paint.Style.FILL; canvas.drawRoundRect(cx-6*s,cy-6*s,cx+6*s,cy+6*s,1.5f*s,1.5f*s,paint) }
+                "previous" -> { paint.style=Paint.Style.FILL; canvas.drawRect(cx-9*s,cy-7*s,cx-7*s,cy+7*s,paint); val p=Path().apply { moveTo(cx+5*s,cy-7*s); lineTo(cx-5*s,cy); lineTo(cx+5*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
+                "next" -> { paint.style=Paint.Style.FILL; canvas.drawRect(cx+7*s,cy-7*s,cx+9*s,cy+7*s,paint); val p=Path().apply { moveTo(cx-5*s,cy-7*s); lineTo(cx+5*s,cy); lineTo(cx-5*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
+                "repeat" -> {
+                    val p=Path().apply { moveTo(cx-8*s,cy-3*s); lineTo(cx-8*s,cy-6*s); quadTo(cx-8*s,cy-9*s,cx-5*s,cy-9*s); lineTo(cx+5*s,cy-9*s); lineTo(cx+3*s,cy-12*s); moveTo(cx+5*s,cy-9*s); lineTo(cx+3*s,cy-6*s); moveTo(cx+8*s,cy+3*s); lineTo(cx+8*s,cy+6*s); quadTo(cx+8*s,cy+9*s,cx+5*s,cy+9*s); lineTo(cx-5*s,cy+9*s); lineTo(cx-3*s,cy+6*s); moveTo(cx-5*s,cy+9*s); lineTo(cx-3*s,cy+12*s) }; canvas.drawPath(p,paint)
+                    if(mode==2) { paint.style=Paint.Style.FILL; paint.textSize=8*s; paint.typeface=Typeface.DEFAULT_BOLD; canvas.drawText("1",cx-2.5f*s,cy+3*s,paint) }
+                }
+                "shuffle" -> {
+                    val p=Path().apply { moveTo(cx-9*s,cy-7*s); lineTo(cx-5*s,cy-7*s); lineTo(cx+5*s,cy+7*s); lineTo(cx+9*s,cy+7*s); moveTo(cx+5*s,cy+3*s); lineTo(cx+9*s,cy+7*s); lineTo(cx+5*s,cy+11*s); moveTo(cx-9*s,cy+7*s); lineTo(cx-5*s,cy+7*s); lineTo(cx+5*s,cy-7*s); lineTo(cx+9*s,cy-7*s); moveTo(cx+5*s,cy-11*s); lineTo(cx+9*s,cy-7*s); lineTo(cx+5*s,cy-3*s) }; canvas.drawPath(p,paint)
+                }
+            }
+            paint.color=old; paint.style=Paint.Style.STROKE
+        }
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
