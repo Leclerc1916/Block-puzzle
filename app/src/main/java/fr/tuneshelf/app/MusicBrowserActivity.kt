@@ -133,8 +133,32 @@ class MusicBrowserActivity : Activity() {
                 val name = (rawName?.takeIf { it.isNotBlank() } ?: urlName ?: "fichier_" + System.currentTimeMillis())
                     .substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_")
                 val extension = name.substringAfterLast('.', "").lowercase()
-                val isAudio = mime.startsWith("audio/") || extension in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma")      
-                    // Laisse Android demander à l'utilisateur où enregistrer le fichier.
+                val isAudio = mime.startsWith("audio/") || extension in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma")
+
+                // Conserve la protection contre l'extraction audio depuis les services protégés.
+                val isProtectedAudioSource = sourceHost == "youtube.com" || sourceHost.endsWith(".youtube.com") ||
+                    sourceHost == "notube.io" || sourceHost.endsWith(".notube.io") ||
+                    sourceHost == "notube.net" || sourceHost.endsWith(".notube.net") ||
+                    sourceHost == "notube.lol" || sourceHost.endsWith(".notube.lol")
+                if (isAudio && isProtectedAudioSource) {
+                    runOnUiThread {
+                        Toast.makeText(this@MusicBrowserActivity,
+                            "Téléchargement audio indisponible depuis cette source.", Toast.LENGTH_LONG).show()
+                    }
+                    response.body?.close()
+                    return
+                }
+
+                val body = response.body
+                if (body == null) {
+                    runOnUiThread {
+                        Toast.makeText(this@MusicBrowserActivity, "Fichier indisponible.", Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
+
+                // Android demande à l'utilisateur où enregistrer le fichier.
+                runOnUiThread {
                     pendingDownloadBody?.close()
                     pendingDownloadBody = body
                     pendingDownloadName = name
@@ -150,7 +174,8 @@ class MusicBrowserActivity : Activity() {
                         pendingDownloadBody?.close()
                         pendingDownloadBody = null
                         pendingDownloadName = null
-                        Toast.makeText(this@MusicBrowserActivity, "Impossible d'ouvrir le gestionnaire de fichiers Android.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MusicBrowserActivity,
+                            "Impossible d'ouvrir le gestionnaire de fichiers Android.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
