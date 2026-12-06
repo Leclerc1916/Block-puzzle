@@ -206,8 +206,21 @@ class MainActivity : Activity() {
                         "adblock@tuneshelf.app"
                     )
                     .accept(
-                        { android.util.Log.i("TuneShelf", "AdBlock intégré activé") },
-                        { error -> android.util.Log.e("TuneShelf", "Échec de l'installation AdBlock", error) }
+                        {
+                            android.util.Log.i("TuneShelf", "AdBlock intégré activé")
+                            adBlockReady = true
+                            pendingAdBlockUrl?.let { pending ->
+                                browserSession?.loadUri(pending)
+                                pendingAdBlockUrl = null
+                            }
+                        },
+                        { error ->
+                            android.util.Log.e("TuneShelf", "Échec de l'installation AdBlock", error)
+                            pendingAdBlockUrl?.let { pending ->
+                                browserSession?.loadUri(pending)
+                                pendingAdBlockUrl = null
+                            }
+                        }
                     )
             }
         }
@@ -299,7 +312,11 @@ class MainActivity : Activity() {
         setContentView(root)
         browserSession?.setActive(true)
         browserSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
-        browserSession?.loadUri(url)
+        if (adBlockReady) {
+            browserSession?.loadUri(url)
+        } else {
+            pendingAdBlockUrl = url
+        }
     }
 
     private fun isAllowedNavigation(value: String): Boolean {
@@ -520,5 +537,7 @@ class MainActivity : Activity() {
     companion object {
         private const val MUSIC_HOME = "https://music.youtube.com/"
         private var geckoRuntime: GeckoRuntime? = null
+        private var adBlockReady = false
+        private var pendingAdBlockUrl: String? = null
     }
 }
