@@ -8,10 +8,24 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 class PlaybackKeepAliveService : Service() {
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onCreate() {
         super.onCreate()
+
+        // Empêche le processeur de s'endormir pendant une session musicale.
+        val powerManager = getSystemService(PowerManager::class.java)
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "TuneShelf::BackgroundPlayback"
+        ).apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -25,7 +39,7 @@ class PlaybackKeepAliveService : Service() {
             Notification.Builder(this)
         }.setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("TuneShelf")
-            .setContentText("Session YouTube Music active")
+            .setContentText("Navigateur musical actif en arrière-plan")
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .build()
@@ -43,6 +57,14 @@ class PlaybackKeepAliveService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
         START_STICKY
+
+    override fun onDestroy() {
+        wakeLock?.let {
+            if (it.isHeld) it.release()
+        }
+        wakeLock = null
+        super.onDestroy()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
