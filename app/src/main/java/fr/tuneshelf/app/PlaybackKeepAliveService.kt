@@ -25,14 +25,15 @@ class PlaybackKeepAliveService : Service() {
     private var prepared = false
     private var repeatMode = 0 // 0 off, 1 playlist, 2 current track
     private var shuffleEnabled = false
+    private val playedIndices = mutableSetOf<Int>()
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         session = MediaSession(this, "TuneShelf Local Player").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { if (prepared) player?.start() else playIndex(index) }
-                override fun onPause() { player?.pause(); publishState(PlaybackState.STATE_PAUSED); updateNotification() }
+                override fun onPlay() { if (prepared) player?.start() else playIndex(index); publishUiState() }
+                override fun onPause() { player?.pause(); publishState(PlaybackState.STATE_PAUSED); updateNotification(); publishUiState() }
                 override fun onSkipToNext() { next() }
                 override fun onSkipToPrevious() { previous() }
                 override fun onStop() { stopPlayback() }
@@ -50,12 +51,13 @@ class PlaybackKeepAliveService : Service() {
                 paths = intent.getStringArrayExtra(EXTRA_PATHS) ?: emptyArray()
                 titles = intent.getStringArrayExtra(EXTRA_TITLES) ?: emptyArray()
                 index = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
+                playedIndices.clear()
                 playIndex(index)
             }
             ACTION_TOGGLE -> if (player?.isPlaying == true) {
-                player?.pause(); publishState(PlaybackState.STATE_PAUSED); updateNotification()
+                player?.pause(); publishState(PlaybackState.STATE_PAUSED); updateNotification(); publishUiState()
             } else if (prepared) {
-                player?.start(); publishState(PlaybackState.STATE_PLAYING); updateNotification()
+                player?.start(); publishState(PlaybackState.STATE_PLAYING); updateNotification(); publishUiState()
             } else playIndex(index)
             ACTION_NEXT -> next()
             ACTION_PREVIOUS -> previous()
@@ -70,6 +72,7 @@ class PlaybackKeepAliveService : Service() {
     private fun playIndex(position: Int) {
         if (paths.isEmpty()) return
         index = position.coerceIn(0, paths.lastIndex)
+        playedIndices.add(index)
         val file = File(paths[index])
         if (!file.exists()) { next(); return }
         player?.release()
@@ -102,8 +105,13 @@ class PlaybackKeepAliveService : Service() {
 
     private fun next() {
         if (paths.isEmpty()) return
-        val nextIndex = if (shuffleEnabled && paths.size > 1) {
-            (paths.indices.filter { it != index }).random()
+        val nextIndex = if (shuffleEnabled) {
+            var candidates = paths.indices.filter { it !in playedIndices }
+            if (candidates.isEmpty() && repeatMode == 1) {
+                playedIndices.clear()
+                candidates = paths.indices.toList()
+            }
+            candidates.randomOrNull() ?: -1
         } else if (index + 1 < paths.size) index + 1
         else if (repeatMode == 1) 0 else -1
         if (nextIndex >= 0) playIndex(nextIndex) else stopPlayback()
