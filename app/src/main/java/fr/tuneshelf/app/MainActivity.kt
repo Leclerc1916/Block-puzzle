@@ -234,24 +234,20 @@ class MainActivity : Activity() {
             val uri = Uri.parse(value)
             if (uri.scheme != "https") return false
             val host = uri.host?.lowercase() ?: return false
-            val path = uri.path.orEmpty().lowercase()
 
-            when (host) {
-                // Site principal de YouTube Music.
-                "music.youtube.com" -> true
+            // YouTube Music effectue des redirections internes vers plusieurs
+            // sous-domaines YouTube (connexion, lecteur et pages de musique).
+            // On autorise uniquement la famille youtube.com, jamais un site tiers.
+            val isYouTubeDomain =
+                host == "youtube.com" || host.endsWith(".youtube.com")
 
-                // YouTube peut utiliser ces routes pour l'authentification
-                // et les redirections internes de YouTube Music uniquement.
-                "www.youtube.com", "youtube.com" ->
-                    path.startsWith("/signin") ||
-                    path.startsWith("/o/oauth2") ||
-                    path.startsWith("/music")
+            // Hôtes Google strictement nécessaires aux écrans de connexion.
+            val isGoogleSignIn =
+                host == "accounts.google.com" ||
+                host == "consent.google.com" ||
+                host == "myaccount.google.com"
 
-                // Pages Google nécessaires à la connexion.
-                "accounts.google.com", "consent.google.com" -> true
-
-                else -> false
-            }
+            isYouTubeDomain || isGoogleSignIn
         } catch (_: Exception) { false }
     }
 
