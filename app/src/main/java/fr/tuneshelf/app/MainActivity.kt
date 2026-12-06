@@ -198,6 +198,17 @@ class MainActivity : Activity() {
                 .build()
             GeckoRuntime.create(applicationContext, runtimeSettings).also {
                 geckoRuntime = it
+                // Extension intégrée à l'APK : listes EasyList / EasyPrivacy
+                // actualisées automatiquement lorsque le réseau est disponible.
+                it.getWebExtensionController()
+                    .ensureBuiltIn(
+                        "resource://android/assets/tuneshelf-adblock/",
+                        "adblock@tuneshelf.app"
+                    )
+                    .accept(
+                        { android.util.Log.i("TuneShelf", "AdBlock intégré activé") },
+                        { error -> android.util.Log.e("TuneShelf", "Échec de l'installation AdBlock", error) }
+                    )
             }
         }
         if (browserSession == null) {
