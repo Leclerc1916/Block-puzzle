@@ -89,14 +89,22 @@ class MusicBrowserActivity : Activity() {
                 permissions: List<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean
             ) {
-                if (!url.isNullOrBlank() && allowed(url)) pendingPageUrl = url
+                // YouTube Music is a single-page app: track URL changes immediately,
+                // because it may change the address without a new page-stop event.
+                if (!url.isNullOrBlank() && allowed(url)) {
+                    currentPageUrl = url
+                    pendingPageUrl = url
+                }
             }
 
             override fun onCanGoBack(session: GeckoSession, value: Boolean) { canGoBack = value }
         })
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
-                pendingPageUrl = url
+                if (allowed(url)) {
+                    currentPageUrl = url
+                    pendingPageUrl = url
+                }
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
