@@ -62,7 +62,7 @@ class MusicBrowserActivity : Activity() {
         header.addView(control("←") { if (canGoBack) session.goBack() })
         header.addView(control("↻") { session.reload() })
         header.addView(control("Copier URL") { copyCurrentLink() })
-        header.addView(control("Page test") { openTestPage() })
+        header.addView(control("Télécharger") { openTestPage() })
         header.addView(TextView(this).apply {
             text = "YouTube Music"; setTextColor(Color.WHITE); textSize = 15f
             gravity = Gravity.CENTER
