@@ -38,22 +38,27 @@ class MainActivity : Activity() {
     private lateinit var nowState: TextView
     private lateinit var repeatControl: PlayerIconView
     private lateinit var shuffleControl: PlayerIconView
+    private lateinit var playControl: PlayerIconView
+    private var isPlaying = false
     private var receiverRegistered = false
     private val playerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != PlaybackKeepAliveService.ACTION_STATE) return
             nowTitle.text = intent.getStringExtra(PlaybackKeepAliveService.EXTRA_NOW_TITLE) ?: "Aucun morceau en cours"
             nowState.text = intent.getStringExtra(PlaybackKeepAliveService.EXTRA_NOW_STATE) ?: "Choisis une musique"
-            updatePlayerControls(intent.getIntExtra(PlaybackKeepAliveService.EXTRA_REPEAT, 0),
-                intent.getBooleanExtra(PlaybackKeepAliveService.EXTRA_SHUFFLE, false))
+            updatePlayerControls(
+                intent.getIntExtra(PlaybackKeepAliveService.EXTRA_REPEAT, 0),
+                intent.getBooleanExtra(PlaybackKeepAliveService.EXTRA_SHUFFLE, false),
+                (intent.getStringExtra(PlaybackKeepAliveService.EXTRA_NOW_STATE) ?: "") == "Lecture en cours"
+            )
         }
     }
     private val prefs by lazy { getSharedPreferences("local_music", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(10, 13, 12)
-        window.navigationBarColor = Color.rgb(10, 13, 12)
+        window.statusBarColor = Color.rgb(20, 10, 38)
+        window.navigationBarColor = Color.rgb(13, 8, 25)
         loadLibrary()
         if (playlists.isEmpty()) playlists["Favoris"] = mutableListOf()
         if (!playlists.containsKey(selectedPlaylist)) selectedPlaylist = playlists.keys.first()
@@ -65,13 +70,13 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(24), dp(18), dp(12))
-            setBackgroundColor(Color.rgb(10, 13, 12))
+            background = gradient(intArrayOf(0xFF100B24.toInt(), 0xFF1B1035.toInt(), 0xFF100E20.toInt()), 0)
         }
-        root.addView(text("TUNESHELF", 12, 0xFF9CEB54.toInt(), true))
+        root.addView(text("TUNESHELF", 12, 0xFFFF79B8.toInt(), true))
         root.addView(text("Ta musique.\nTes playlists.", 30, Color.WHITE, true).apply {
             setPadding(0, dp(8), 0, dp(6))
         })
-        root.addView(text("Ta bibliothèque audio, disponible même hors connexion.", 13, 0xFF9CA69F.toInt()))
+        root.addView(text("Ta bibliothèque audio, disponible même hors connexion.", 13, 0xFFD0C5E5.toInt()))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(button("＋ Importer") { chooseAudio() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(button("＋ Playlist") { createPlaylist() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
@@ -81,19 +86,20 @@ class MainActivity : Activity() {
         val playerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(0xFF202923.toInt(), 16)
+            background = gradient(intArrayOf(0xFF45205F.toInt(), 0xFF8A285F.toInt(), 0xFF45264F.toInt()), 22)
         }
-        playerCard.addView(text("LECTEUR EN COURS", 10, 0xFF9CEB54.toInt(), true))
+        playerCard.addView(text("LECTEUR EN COURS", 10, 0xFFFFB3D7.toInt(), true))
         nowTitle = text("Aucun morceau en cours", 15, Color.WHITE, true).apply { setPadding(0, dp(6), 0, dp(2)) }
-        nowState = text("Choisis une musique", 11, 0xFF9CA69F.toInt())
+        nowState = text("Choisis une musique", 11, 0xFFE7CDE0.toInt())
         playerCard.addView(nowTitle)
         playerCard.addView(nowState)
         val playerActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         playerActions.addView(iconButton("previous") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) })
-        playerActions.addView(iconButton("play") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
+        playControl = iconButton("play") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) }
+        playerActions.addView(playControl, LinearLayout.LayoutParams(dp(54), dp(48)).apply {
+            leftMargin = dp(24); rightMargin = dp(24)
+        })
         playerActions.addView(iconButton("next") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
-        playerActions.addView(iconButton("stop") { sendPlayerAction(PlaybackKeepAliveService.ACTION_STOP) }, LinearLayout.LayoutParams(-2, dp(42)).apply { leftMargin = dp(8) })
         playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         repeatControl = iconButton("repeat") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
@@ -108,7 +114,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(24), 0, dp(10))
         }
-        header.addView(text("MES PLAYLISTS", 12, 0xFF9CA69F.toInt(), true))
+        header.addView(text("MES PLAYLISTS", 12, 0xFFD8BCEB.toInt(), true))
         root.addView(header)
         playlistTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(playlistTabs)
@@ -118,7 +124,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(22), 0, dp(10))
         }
-        songHeader.addView(text("MORCEAUX", 12, 0xFF9CA69F.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
+        songHeader.addView(text("MORCEAUX", 12, 0xFFD8BCEB.toInt(), true), LinearLayout.LayoutParams(0, -2, 1f))
         songHeader.addView(chip("＋ Ajouter à la playlist") { addFromLibrary() })
         root.addView(songHeader)
 
@@ -141,9 +147,10 @@ class MainActivity : Activity() {
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setPadding(dp(14), dp(10), dp(14), dp(10))
-                setTextColor(if (active) 0xFF101510.toInt() else Color.WHITE)
+                setTextColor(Color.WHITE)
                 typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                background = rounded(if (active) 0xFF9CEB54.toInt() else 0xFF252B27.toInt(), 22)
+                background = if (active) gradient(intArrayOf(0xFFFF7BB8.toInt(), 0xFFFF9B75.toInt()), 22)
+                    else rounded(0xFF30243E.toInt(), 22)
                 setOnClickListener { selectedPlaylist = name; save(); render() }
                 setOnLongClickListener { renameOrDeletePlaylist(name); true }
             }
@@ -158,7 +165,7 @@ class MainActivity : Activity() {
             songsList.addView(text("Cette playlist est vide.\nImporte des fichiers audio ou ajoute des morceaux depuis ta bibliothèque.", 14, 0xFF9CA69F.toInt()).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(20), dp(40), dp(20), dp(40))
-                background = rounded(0xFF1B211D.toInt(), 16)
+                background = gradient(intArrayOf(0xFF2A1D3D.toInt(), 0xFF21182F.toInt()), 16)
             })
             return
         }
@@ -167,7 +174,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(8), dp(12))
-                background = rounded(0xFF1B211D.toInt(), 14)
+                background = gradient(intArrayOf(0xFF261C35.toInt(), 0xFF21192F.toInt()), 16)
             }
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             info.addView(text(track.title, 14, Color.WHITE, true))
@@ -212,9 +219,11 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
-    private fun updatePlayerControls(repeat: Int, shuffle: Boolean) {
+    private fun updatePlayerControls(repeat: Int, shuffle: Boolean, playing: Boolean) {
         repeatControl.mode = repeat
         shuffleControl.active = shuffle
+        isPlaying = playing
+        playControl.playing = playing
     }
 
     private fun openMusicBrowser() {
@@ -384,7 +393,7 @@ class MainActivity : Activity() {
     private fun button(value: String, action: () -> Unit) = TextView(this).apply {
         text = value; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER; setTextColor(0xFF101510.toInt())
-        background = rounded(0xFF9CEB54.toInt(), 14)
+        background = gradient(intArrayOf(0xFFFF79B8.toInt(), 0xFFFF9B72.toInt()), 14)
         setOnClickListener { action() }
     }
 
@@ -392,7 +401,7 @@ class MainActivity : Activity() {
         text = value; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER; setTextColor(Color.WHITE)
         setPadding(dp(12), dp(9), dp(12), dp(9))
-        background = rounded(0xFF303A33.toInt(), 18)
+        background = rounded(0xFF392A49.toInt(), 18)
         setOnClickListener { action() }
     }
 
@@ -409,10 +418,16 @@ class MainActivity : Activity() {
             set(value) { field = value; invalidate() }
         var active: Boolean = false
             set(value) { field = value; invalidate() }
+        var playing: Boolean = false
+            set(value) { field = value; invalidate() }
         private val density = resources.displayMetrics.density
         init {
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
-            background = GradientDrawable().apply { setColor(Color.rgb(48,58,51)); cornerRadius = dp(14).toFloat() }
+            background = if (icon == "play") GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFFFF79B8.toInt(), 0xFFFF9B72.toInt())
+            ).apply { cornerRadius = dp(18).toFloat() }
+            else GradientDrawable().apply { setColor(0xFF392A49.toInt()); cornerRadius = dp(16).toFloat() }
             isClickable = true; isFocusable = true
             contentDescription = when(icon) { "previous" -> "Précédent"; "next" -> "Suivant"; "play" -> "Lecture ou pause"; "stop" -> "Arrêter"; "repeat" -> "Répétition"; else -> "Lecture aléatoire" }
         }
@@ -420,13 +435,22 @@ class MainActivity : Activity() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val old = paint.color
-            paint.color = if ((icon == "repeat" && mode != 0) || (icon == "shuffle" && active)) Color.rgb(156,235,84) else Color.WHITE
+            paint.color = if ((icon == "repeat" && mode != 0) || (icon == "shuffle" && active)) 0xFFFF9ACB.toInt() else Color.WHITE
             paint.style = Paint.Style.STROKE
             val cx = width/2f; val cy = height/2f; val s = density
             fun line(x1:Float,y1:Float,x2:Float,y2:Float) = canvas.drawLine(cx+x1*s,cy+y1*s,cx+x2*s,cy+y2*s,paint)
             fun arrow(points: Array<Pair<Float,Float>>) { val p=Path(); p.moveTo(cx+points[0].first*s,cy+points[0].second*s); for(i in 1 until points.size) p.lineTo(cx+points[i].first*s,cy+points[i].second*s); canvas.drawPath(p,paint) }
             when(icon) {
-                "play" -> { paint.style=Paint.Style.FILL; val p=Path().apply { moveTo(cx-4*s,cy-7*s); lineTo(cx+7*s,cy); lineTo(cx-4*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
+                "play" -> {
+                    paint.style = Paint.Style.FILL
+                    if (playing) {
+                        canvas.drawRoundRect(cx - 6*s, cy - 8*s, cx - 1.5f*s, cy + 8*s, 1.2f*s, 1.2f*s, paint)
+                        canvas.drawRoundRect(cx + 1.5f*s, cy - 8*s, cx + 6*s, cy + 8*s, 1.2f*s, 1.2f*s, paint)
+                    } else {
+                        val p = Path().apply { moveTo(cx-5*s,cy-8*s); lineTo(cx+7*s,cy); lineTo(cx-5*s,cy+8*s); close() }
+                        canvas.drawPath(p, paint)
+                    }
+                }
                 "stop" -> { paint.style=Paint.Style.FILL; canvas.drawRoundRect(cx-6*s,cy-6*s,cx+6*s,cy+6*s,1.5f*s,1.5f*s,paint) }
                 "previous" -> { paint.style=Paint.Style.FILL; canvas.drawRect(cx-9*s,cy-7*s,cx-7*s,cy+7*s,paint); val p=Path().apply { moveTo(cx+5*s,cy-7*s); lineTo(cx-5*s,cy); lineTo(cx+5*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
                 "next" -> { paint.style=Paint.Style.FILL; canvas.drawRect(cx+7*s,cy-7*s,cx+9*s,cy+7*s,paint); val p=Path().apply { moveTo(cx-5*s,cy-7*s); lineTo(cx+5*s,cy); lineTo(cx-5*s,cy+7*s); close() }; canvas.drawPath(p,paint) }
@@ -445,6 +469,10 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(radius).toFloat()
     }
+
+    private fun gradient(colors: IntArray, radius: Int) = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, colors
+    ).apply { cornerRadius = dp(radius).toFloat() }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_AUDIO = 402 }
