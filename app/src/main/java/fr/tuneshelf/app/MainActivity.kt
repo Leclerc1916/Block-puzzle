@@ -232,11 +232,24 @@ class MainActivity : Activity() {
     private fun isAllowedNavigation(value: String): Boolean {
         return try {
             val uri = Uri.parse(value)
-            if (uri.scheme != "https") false
-            else when (uri.host?.lowercase()) {
+            if (uri.scheme != "https") return false
+            val host = uri.host?.lowercase() ?: return false
+            val path = uri.path.orEmpty().lowercase()
+
+            when (host) {
+                // Site principal de YouTube Music.
                 "music.youtube.com" -> true
-                // Domaine Google autorisé uniquement pour la connexion au compte.
+
+                // YouTube peut utiliser ces routes pour l'authentification
+                // et les redirections internes de YouTube Music uniquement.
+                "www.youtube.com", "youtube.com" ->
+                    path.startsWith("/signin") ||
+                    path.startsWith("/o/oauth2") ||
+                    path.startsWith("/music")
+
+                // Pages Google nécessaires à la connexion.
                 "accounts.google.com", "consent.google.com" -> true
+
                 else -> false
             }
         } catch (_: Exception) { false }
