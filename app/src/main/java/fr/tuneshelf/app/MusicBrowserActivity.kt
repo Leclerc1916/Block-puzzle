@@ -201,7 +201,7 @@ class MusicBrowserActivity : Activity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
         Toast.makeText(this, "Lien copié. Ouverture de NoTube…", Toast.LENGTH_SHORT).show()
-        session.loadUri("https://notube.io/")
+        session.loadUri("https://notube.lol/fr/youtube-app-472")
     }
 
     private fun allowed(value: String): Boolean = try {
@@ -211,6 +211,7 @@ class MusicBrowserActivity : Activity() {
             host == "youtube.com" || host.endsWith(".youtube.com") ||
             host == "notube.io" || host.endsWith(".notube.io") ||
             host == "notube.net" || host.endsWith(".notube.net") ||
+            host == "notube.lol" || host.endsWith(".notube.lol") ||
             host == "accounts.google.com" || host == "consent.google.com" ||
             host == "myaccount.google.com"
         )
