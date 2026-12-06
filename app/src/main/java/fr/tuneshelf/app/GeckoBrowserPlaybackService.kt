@@ -20,10 +20,11 @@ class GeckoBrowserPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TuneShelf::WebPlayback").apply {
-            setReferenceCounted(false); acquire()
-        }
-        platform = MediaSession(this, "TuneShelf YouTube Music").apply {
+        wakeLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TuneShelf::SpotifyPlayback")
+            .apply { setReferenceCounted(false); acquire() }
+
+        platform = MediaSession(this, "TuneShelf Spotify").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() { gecko?.play(); setPlaying(true) }
                 override fun onPause() { gecko?.pause(); setPlaying(false) }
@@ -36,39 +37,73 @@ class GeckoBrowserPlaybackService : Service() {
             isActive = true
         }
         platformRef = platform
-        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Lecture YouTube Music", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 7, Intent(this, MusicBrowserActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag())
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "Lecture Spotify", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            this, 7, Intent(this, MusicBrowserActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag()
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
         val notification = builder.setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("TuneShelf").setContentText("Lecture YouTube Music")
-            .setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_TRANSPORT)
-            .setStyle(Notification.MediaStyle().setMediaSession(platform?.sessionToken)).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        else startForeground(ID, notification)
+            .setContentTitle("TuneShelf")
+            .setContentText("Lecteur Spotify prêt")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setStyle(Notification.MediaStyle().setMediaSession(platform?.sessionToken))
+            .build()
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(ID, notification)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
+
     override fun onDestroy() {
-        gecko = null; platformRef = null
-        platform?.isActive = false; platform?.release()
+        gecko = null
+        platformRef = null
+        platform?.isActive = false
+        platform?.release()
         wakeLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
+
     companion object {
-        private const val CHANNEL = "tuneshelf_web_playback"
+        private const val CHANNEL = "tuneshelf_spotify_playback"
         private const val ID = 4103
         @Volatile private var gecko: GeckoMediaSession? = null
         @Volatile private var platformRef: MediaSession? = null
-        fun attach(value: GeckoMediaSession?) { gecko = value; if (value != null) platformRef?.isActive = true }
+
+        fun attach(value: GeckoMediaSession?) {
+            gecko = value
+            if (value != null) platformRef?.isActive = true
+        }
+
         fun setPlaying(playing: Boolean) {
             val state = if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-            platformRef?.setPlaybackState(PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
-                .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+            platformRef?.setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(
+                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
+                            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                            PlaybackState.ACTION_SEEK_TO
+                    )
+                    .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                    .build()
+            )
         }
-        private fun immutableFlag() = if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+
+        private fun immutableFlag() =
+            if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
     }
 }
