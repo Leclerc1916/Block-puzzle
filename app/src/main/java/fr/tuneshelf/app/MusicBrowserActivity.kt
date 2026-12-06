@@ -70,7 +70,7 @@ class MusicBrowserActivity : Activity() {
                 currentPageUrl = request.uri
                 val allowed = allowed(request.uri)
                 if (!allowed) runOnUiThread {
-                    Toast.makeText(this@MusicBrowserActivity, "Site bloqué : navigateur réservé à YouTube Music.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MusicBrowserActivity, "Navigation bloquée : ${Uri.parse(request.uri).host ?: request.uri}", Toast.LENGTH_LONG).show()
                 }
                 return if (allowed) GeckoResult.allow() else GeckoResult.deny()
             }
@@ -145,6 +145,7 @@ class MusicBrowserActivity : Activity() {
         uri.scheme == "https" && (
             host == "youtube.com" || host.endsWith(".youtube.com") ||
             host == "notube.io" || host.endsWith(".notube.io") ||
+            host == "notube.net" || host.endsWith(".notube.net") ||
             host == "accounts.google.com" || host == "consent.google.com" ||
             host == "myaccount.google.com"
         )
