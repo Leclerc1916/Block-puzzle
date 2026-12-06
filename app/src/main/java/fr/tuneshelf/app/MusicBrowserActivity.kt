@@ -242,18 +242,20 @@ class MusicBrowserActivity : Activity() {
     }
 
     private fun allowed(value: String): Boolean = try {
-        val uri = Uri.parse(value)
-        val host = uri.host?.lowercase() ?: ""
-        uri.scheme == "https" && (
-            isConfiguredTestPage(host) ||
-            host == "youtube.com" || host.endsWith(".youtube.com") ||
-            host == "notube.io" || host.endsWith(".notube.io") ||
-            host == "notube.net" || host.endsWith(".notube.net") ||
-            host == "notube.lol" || host.endsWith(".notube.lol") ||
-            host == "accounts.google.com" || host == "consent.google.com" ||
-            host == "myaccount.google.com"
-        )
-    } catch (_: Exception) { false }
+    val uri = Uri.parse(value)
+    val host = uri.host?.lowercase() ?: ""
+
+    uri.scheme == "https" && (
+        host == "music.youtube.com" ||
+        host == "accounts.google.com" ||
+        host == "consent.google.com" ||
+        host == "myaccount.google.com" ||
+        host == "notube.lol/fr" ||
+        host.endsWith("notube.lol/fr")
+    )
+} catch (_: Exception) {
+    false
+}
 
     private fun isConfiguredTestPage(host: String): Boolean {
         val testHost = Uri.parse(TEST_PAGE_URL).host?.lowercase() ?: return false
