@@ -14,19 +14,17 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.webkit.CookieManager
-import android.webkit.SafeBrowsingResponse
-import android.webkit.SslErrorHandler
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.net.http.SslError
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
 
 private data class MusicLink(val title: String, val url: String)
 
@@ -36,7 +34,9 @@ class MainActivity : Activity() {
     private lateinit var playlistBar: LinearLayout
     private lateinit var tracksView: LinearLayout
     private lateinit var search: EditText
-    private var browserView: WebView? = null
+    private var browserView: GeckoView? = null
+    private var browserSession: GeckoSession? = null
+    private var canBrowserGoBack = false
     private var browserAddress: TextView? = null
     private var browserVisible = false
     private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
@@ -60,6 +60,8 @@ class MainActivity : Activity() {
 
     private fun drawScreen() {
         browserVisible = false
+        browserView?.releaseSession()
+        browserView = null
         stopService(Intent(this, PlaybackKeepAliveService::class.java))
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -127,7 +129,6 @@ class MainActivity : Activity() {
         renderTracks()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun showBrowser(url: String) {
         if (!isAllowedNavigation(url)) {
             Toast.makeText(this, "Ce navigateur est réservé à YouTube Music.", Toast.LENGTH_SHORT).show()
@@ -137,6 +138,7 @@ class MainActivity : Activity() {
         val serviceIntent = Intent(this, PlaybackKeepAliveService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
         else startService(serviceIntent)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(8))
@@ -146,12 +148,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(chip("‹") { if (browserView?.canGoBack() == true) browserView?.goBack() else drawScreen() })
-        header.addView(chip("↻") { browserView?.reload() }.apply {
+        header.addView(chip("‹") {
+            if (canBrowserGoBack) browserSession?.goBack() else drawScreen()
+        })
+        header.addView(chip("↻") { browserSession?.reload() }.apply {
             setPadding(dp(14), dp(9), dp(14), dp(9))
-        }.also { it.contentDescription = "Actualiser" }.apply {
-            // Le bouton reste compact dans la barre supérieure.
-        }.let { it }, LinearLayout.LayoutParams(-2, dp(42)).apply { leftMargin = dp(8) })
+            contentDescription = "Actualiser"
+        }, LinearLayout.LayoutParams(-2, dp(42)).apply { leftMargin = dp(8) })
         header.addView(label("YouTube Music", 16, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -162,65 +165,68 @@ class MainActivity : Activity() {
         }
         root.addView(browserAddress)
 
-        var web = browserView
-        if (web == null) {
-            web = WebView(this)
-            browserView = web
-            web.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                loadsImagesAutomatically = true
-                mediaPlaybackRequiresUserGesture = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                allowFileAccess = false
-                allowContentAccess = false
-                javaScriptCanOpenWindowsAutomatically = false
-                setSupportMultipleWindows(false)
-            }
-            CookieManager.getInstance().setAcceptCookie(true)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
-            web.webChromeClient = WebChromeClient()
-            web.webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val target = request.url.toString()
-                    val allowed = isAllowedNavigation(target)
-                    if (!allowed) runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Site bloqué : TuneShelf reste sur YouTube Music.", Toast.LENGTH_SHORT).show()
-                    }
-                    return !allowed
-                }
-
-                @Suppress("DEPRECATION")
-                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                    val allowed = isAllowedNavigation(url)
-                    if (!allowed) Toast.makeText(this@MainActivity,
-                        "Site bloqué : TuneShelf reste sur YouTube Music.", Toast.LENGTH_SHORT).show()
-                    return !allowed
-                }
-
-                override fun onPageFinished(view: WebView, pageUrl: String) {
-                    browserAddress?.text = if (isAllowedNavigation(pageUrl)) {
-                        Uri.parse(pageUrl).host ?: "YouTube Music"
-                    } else "YouTube Music"
-                }
-
-                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-                    handler.cancel()
-                }
-
-                override fun onSafeBrowsingHit(
-                    view: WebView, request: WebResourceRequest,
-                    threatType: Int, callback: SafeBrowsingResponse
-                ) {
-                    callback.backToSafety(true)
-                }
-            }
+        val runtime = geckoRuntime ?: GeckoRuntime.create(applicationContext).also {
+            geckoRuntime = it
         }
-        (web.parent as? ViewGroup)?.removeView(web)
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (browserSession == null) {
+            val sessionSettings = GeckoSessionSettings.Builder()
+                .allowJavascript(true)
+                // Ne pas suspendre les médias lorsque la session passe en arrière-plan.
+                .suspendMediaWhenInactive(false)
+                .build()
+            val session = GeckoSession(sessionSettings)
+            browserSession = session
+            session.setContentDelegate(object : GeckoSession.ContentDelegate {})
+            session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
+                override fun onLoadRequest(
+                    session: GeckoSession,
+                    request: GeckoSession.NavigationDelegate.LoadRequest
+                ): GeckoResult<AllowOrDeny> {
+                    return if (isAllowedNavigation(request.uri)) {
+                        GeckoResult.allow()
+                    } else {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Site bloqué : TuneShelf reste sur YouTube Music.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        GeckoResult.deny()
+                    }
+                }
+
+                override fun onLocationChange(
+                    session: GeckoSession,
+                    url: String?,
+                    perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
+                    hasUserGesture: Boolean
+                ) {
+                    runOnUiThread {
+                        browserAddress?.text = url?.let {
+                            Uri.parse(it).host ?: "YouTube Music"
+                        } ?: "YouTube Music"
+                    }
+                }
+
+                override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                    canBrowserGoBack = canGoBack
+                }
+            })
+            session.open(runtime)
+            session.setActive(true)
+            session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        }
+
+        browserView?.releaseSession()
+        val geckoView = GeckoView(this)
+        browserView = geckoView
+        geckoView.setSession(browserSession!!)
+        root.addView(geckoView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        if (web.url.isNullOrBlank() || web.url != url) web.loadUrl(url)
+        browserSession?.setActive(true)
+        browserSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        browserSession?.loadUri(url)
     }
 
     private fun isAllowedNavigation(value: String): Boolean {
@@ -238,7 +244,7 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (browserVisible) {
-            if (browserView?.canGoBack() == true) browserView?.goBack() else drawScreen()
+            if (canBrowserGoBack) browserSession?.goBack() else drawScreen()
         } else {
             super.onBackPressed()
         }
@@ -431,5 +437,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val MUSIC_HOME = "https://music.youtube.com/"
+        private var geckoRuntime: GeckoRuntime? = null
     }
 }
