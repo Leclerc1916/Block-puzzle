@@ -2,6 +2,7 @@ package fr.tuneshelf.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.os.Build
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
 
     private fun drawScreen() {
         browserVisible = false
+        stopService(Intent(this, PlaybackKeepAliveService::class.java))
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(12))
@@ -132,6 +134,9 @@ class MainActivity : Activity() {
             return
         }
         browserVisible = true
+        val serviceIntent = Intent(this, PlaybackKeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(8))
