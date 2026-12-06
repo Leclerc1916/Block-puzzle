@@ -32,7 +32,6 @@ class MusicBrowserActivity : Activity() {
     private var canGoBack = false
     private var currentPageUrl = "https://music.youtube.com/"
     private var pendingPageUrl: String? = null
-    private var testingYouTubeNavigation = false
     private val downloadExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,7 +61,8 @@ class MusicBrowserActivity : Activity() {
         header.addView(control("‹ Retour") { finish() })
         header.addView(control("←") { if (canGoBack) session.goBack() })
         header.addView(control("↻") { session.reload() })
-        header.addView(control("Télécharger") { copyCurrentLink() })
+        header.addView(control("Copier URL") { copyCurrentLink() })
+        header.addView(control("Page test") { openTestPage() })
         header.addView(TextView(this).apply {
             text = "YouTube Music"; setTextColor(Color.WHITE); textSize = 15f
             gravity = Gravity.CENTER
@@ -110,16 +110,6 @@ class MusicBrowserActivity : Activity() {
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 if (success) {
                     pendingPageUrl?.let { if (allowed(it)) currentPageUrl = it }
-                }
-                if (testingYouTubeNavigation) {
-                    testingYouTubeNavigation = false
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@MusicBrowserActivity,
-                            if (success) "Page YouTube chargée." else "Échec du chargement de YouTube.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
                 }
             }
         })
@@ -236,20 +226,26 @@ class MusicBrowserActivity : Activity() {
         } catch (_: Exception) {}
     }
 
+    // Copies the address currently displayed. This button never changes the page.
     private fun copyCurrentLink() {
         val link = currentPageUrl
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
-        Toast.makeText(this, "Lien de la page actuelle copié. Ouverture de YouTube…", Toast.LENGTH_SHORT).show()
-        testingYouTubeNavigation = true
+        clipboard.setPrimaryClip(ClipData.newPlainText("Adresse de la page", link))
+        Toast.makeText(this, "Adresse copiée.", Toast.LENGTH_SHORT).show()
+    }
+
+    // Change TEST_PAGE_URL below to configure the destination of the second button.
+    private fun openTestPage() {
         pendingPageUrl = null
-        session.loadUri("https://www.youtube.com/")
+        session.loadUri(TEST_PAGE_URL)
+        Toast.makeText(this, "Ouverture de la page de test…", Toast.LENGTH_SHORT).show()
     }
 
     private fun allowed(value: String): Boolean = try {
         val uri = Uri.parse(value)
         val host = uri.host?.lowercase() ?: ""
         uri.scheme == "https" && (
+            isConfiguredTestPage(host) ||
             host == "youtube.com" || host.endsWith(".youtube.com") ||
             host == "notube.io" || host.endsWith(".notube.io") ||
             host == "notube.net" || host.endsWith(".notube.net") ||
@@ -259,6 +255,11 @@ class MusicBrowserActivity : Activity() {
         )
     } catch (_: Exception) { false }
 
+    private fun isConfiguredTestPage(host: String): Boolean {
+        val testHost = Uri.parse(TEST_PAGE_URL).host?.lowercase() ?: return false
+        return host == testHost || host.endsWith(".$testHost")
+    }
+
     private fun control(value: String, action: () -> Unit) = TextView(this).apply {
         text = value; textSize = 13f; setTextColor(Color.WHITE)
         gravity = Gravity.CENTER; setPadding(10, 10, 10, 10)
@@ -267,5 +268,8 @@ class MusicBrowserActivity : Activity() {
 
     companion object {
         const val EXTRA_URL = "music_url"
+
+        // Modifie cette adresse pour changer la destination du bouton "Page test".
+        private const val TEST_PAGE_URL = "https://example.com/"
     }
 }
