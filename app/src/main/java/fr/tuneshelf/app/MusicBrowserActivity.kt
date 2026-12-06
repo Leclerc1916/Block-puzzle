@@ -51,10 +51,16 @@ class MusicBrowserActivity : Activity() {
         root.addView(header)
 
         val runtime = SpotifyRuntime.get(applicationContext)
-        session = GeckoSession(GeckoSessionSettings.Builder()
+        // Request Spotify's desktop site while keeping a mobile-sized viewport.
+        // This lets the desktop layout reflow to the Android screen instead of
+        // rendering a fixed 980px page that would be unreadably tiny.
+        val sessionSettings = GeckoSessionSettings.Builder()
             .allowJavascript(true)
             .suspendMediaWhenInactive(false)
-            .build())
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+            .build()
+        session = GeckoSession(sessionSettings)
 
         session.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onLoadRequest(
