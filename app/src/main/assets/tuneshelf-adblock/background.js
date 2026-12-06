@@ -40,7 +40,7 @@ function parseLists(texts) {
       // sont ignorées plutôt que transformées de façon incorrecte.
       const exception = line.startsWith("@@");
       const candidate = exception ? line.slice(2) : line;
-      const match = candidate.match(/^\\|\\|([a-z0-9.-]+)\\^(?:\\$third-party)?$/i);
+      const match = candidate.match(/^\|\|([a-z0-9.-]+)\^(?:\$third-party)?$/i);
       if (!match) continue;
 
       const host = normalizeHost(match[1]);
