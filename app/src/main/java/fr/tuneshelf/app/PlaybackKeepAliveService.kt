@@ -132,7 +132,12 @@ class PlaybackKeepAliveService : Service() {
         player?.stopSafely()
         player?.release()
         player = null
+        paths = emptyArray()
+        titles = emptyArray()
+        index = 0
+        playedIndices.clear()
         publishState(PlaybackState.STATE_STOPPED)
+        publishUiState()
         stopForegroundCompat()
         stopSelf()
     }
