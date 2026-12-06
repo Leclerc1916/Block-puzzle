@@ -93,20 +93,21 @@ class MainActivity : Activity() {
         nowState = text("Choisis une musique", 11, 0xFFE7CDE0.toInt())
         playerCard.addView(nowTitle)
         playerCard.addView(nowState)
-        val playerActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        playerActions.addView(iconButton("previous") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) })
-        playControl = iconButton("play") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) }
-        playerActions.addView(playControl, LinearLayout.LayoutParams(dp(54), dp(48)).apply {
-            leftMargin = dp(24); rightMargin = dp(24)
-        })
-        playerActions.addView(iconButton("next") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
-        playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val playerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         repeatControl = iconButton("repeat") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
         shuffleControl = iconButton("shuffle") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
-        modes.addView(repeatControl, LinearLayout.LayoutParams(0, -2, 1f))
-        modes.addView(shuffleControl, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-        playerCard.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        playerActions.addView(repeatControl, LinearLayout.LayoutParams(0, dp(42), 1f))
+        playerActions.addView(iconButton("previous") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        playControl = iconButton("play") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) }
+        playerActions.addView(playControl, LinearLayout.LayoutParams(0, dp(48), 1.25f))
+        playerActions.addView(iconButton("next") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        playerActions.addView(shuffleControl, LinearLayout.LayoutParams(0, dp(42), 1f))
+        playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(playerCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         val header = LinearLayout(this).apply {
