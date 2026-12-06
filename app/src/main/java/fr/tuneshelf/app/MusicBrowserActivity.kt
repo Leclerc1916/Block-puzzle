@@ -34,15 +34,12 @@ class MusicBrowserActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(10, 13, 12))
             setOnApplyWindowInsetsListener { view, insets ->
-                val top: Int
-                val bottom: Int
-                if (Build.VERSION.SDK_INT >= 30) {
+                val (top, bottom) = if (Build.VERSION.SDK_INT >= 30) {
                     val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                    top = bars.top
-                    bottom = bars.bottom
+                    Pair(bars.top, bars.bottom)
                 } else {
                     @Suppress("DEPRECATION")
-                    run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom }
+                    Pair(insets.systemWindowInsetTop, insets.systemWindowInsetBottom)
                 }
                 view.setPadding(0, top, 0, bottom)
                 insets
