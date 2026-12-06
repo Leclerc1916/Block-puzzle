@@ -1,5 +1,6 @@
 package fr.tuneshelf.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -9,7 +10,18 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.webkit.CookieManager
+import android.webkit.SafeBrowsingResponse
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.net.http.SslError
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +35,9 @@ class MainActivity : Activity() {
     private lateinit var playlistBar: LinearLayout
     private lateinit var tracksView: LinearLayout
     private lateinit var search: EditText
+    private var browserView: WebView? = null
+    private var browserAddress: TextView? = null
+    private var browserVisible = false
     private val prefs by lazy { getSharedPreferences("library", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +58,7 @@ class MainActivity : Activity() {
     }
 
     private fun drawScreen() {
+        browserVisible = false
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(12))
@@ -53,6 +69,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(4))
         })
         root.addView(label("Retrouve tes liens YouTube Music au même endroit.", 14, 0xFFA4A8B2.toInt()))
+
         search = EditText(this).apply {
             hint = "Rechercher un titre ou un artiste"
             setHintTextColor(0xFF9195A0.toInt())
@@ -69,6 +86,8 @@ class MainActivity : Activity() {
         root.addView(search, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(22) })
         root.addView(actionButton("Rechercher sur YouTube Music") { searchMusic() },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(actionButton("Ouvrir YouTube Music") { showBrowser(MUSIC_HOME) },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
 
         val playlistHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -104,6 +123,118 @@ class MainActivity : Activity() {
         setContentView(root)
         renderPlaylists()
         renderTracks()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showBrowser(url: String) {
+        if (!isAllowedNavigation(url)) {
+            Toast.makeText(this, "Ce navigateur est réservé à YouTube Music.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        browserVisible = true
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(15, 16, 20))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(chip("‹") { if (browserView?.canGoBack() == true) browserView?.goBack() else drawScreen() })
+        header.addView(chip("↻") { browserView?.reload() }.apply {
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+        }.also { it.contentDescription = "Actualiser" }.apply {
+            // Le bouton reste compact dans la barre supérieure.
+        }.let { it }, LinearLayout.LayoutParams(-2, dp(42)).apply { leftMargin = dp(8) })
+        header.addView(label("YouTube Music", 16, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(chip("Accueil") { drawScreen() })
+        root.addView(header)
+        browserAddress = label("music.youtube.com", 11, 0xFF8F949E.toInt()).apply {
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        root.addView(browserAddress)
+
+        var web = browserView
+        if (web == null) {
+            web = WebView(this)
+            browserView = web
+            web.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                loadsImagesAutomatically = true
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                allowFileAccess = false
+                allowContentAccess = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+            }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+            web.webChromeClient = WebChromeClient()
+            web.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val target = request.url.toString()
+                    val allowed = isAllowedNavigation(target)
+                    if (!allowed) runOnUiThread {
+                        Toast.makeText(this@MainActivity, "Site bloqué : TuneShelf reste sur YouTube Music.", Toast.LENGTH_SHORT).show()
+                    }
+                    return !allowed
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                    val allowed = isAllowedNavigation(url)
+                    if (!allowed) Toast.makeText(this@MainActivity,
+                        "Site bloqué : TuneShelf reste sur YouTube Music.", Toast.LENGTH_SHORT).show()
+                    return !allowed
+                }
+
+                override fun onPageFinished(view: WebView, pageUrl: String) {
+                    browserAddress?.text = if (isAllowedNavigation(pageUrl)) {
+                        Uri.parse(pageUrl).host ?: "YouTube Music"
+                    } else "YouTube Music"
+                }
+
+                override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                    handler.cancel()
+                }
+
+                override fun onSafeBrowsingHit(
+                    view: WebView, request: WebResourceRequest,
+                    threatType: Int, callback: SafeBrowsingResponse
+                ) {
+                    callback.backToSafety(true)
+                }
+            }
+        }
+        (web.parent as? ViewGroup)?.removeView(web)
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        if (web.url.isNullOrBlank() || web.url != url) web.loadUrl(url)
+    }
+
+    private fun isAllowedNavigation(value: String): Boolean = try {
+        val uri = Uri.parse(value)
+        if (uri.scheme != "https") return false
+        when (uri.host?.lowercase()) {
+            "music.youtube.com" -> true
+            // Domaine Google autorisé uniquement pour la connexion au compte.
+            "accounts.google.com", "consent.google.com" -> true
+            else -> false
+        }
+    } catch (_: Exception) { false }
+
+    override fun onBackPressed() {
+        if (browserVisible) {
+            if (browserView?.canGoBack() == true) browserView?.goBack() else drawScreen()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun renderPlaylists() {
@@ -165,7 +296,7 @@ class MainActivity : Activity() {
     private fun searchMusic() {
         val query = search.text.toString().trim()
         if (query.isEmpty()) { search.error = "Saisis un titre ou un artiste"; return }
-        openMusic("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
+        showBrowser("https://music.youtube.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
     }
 
     private fun createPlaylist() {
@@ -232,9 +363,11 @@ class MainActivity : Activity() {
     } catch (_: Exception) { false }
 
     private fun openMusic(url: String) {
-        if (!validMusicUrl(url)) { Toast.makeText(this, "Lien YouTube Music invalide.", Toast.LENGTH_SHORT).show(); return }
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (_: Exception) { Toast.makeText(this, "Impossible d'ouvrir YouTube Music.", Toast.LENGTH_LONG).show() }
+        if (!validMusicUrl(url)) {
+            Toast.makeText(this, "Lien YouTube Music invalide.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        showBrowser(url)
     }
 
     private fun save() {
@@ -288,4 +421,8 @@ class MainActivity : Activity() {
         setColor(color); cornerRadius = dp(radius).toFloat()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val MUSIC_HOME = "https://music.youtube.com/"
+    }
 }
