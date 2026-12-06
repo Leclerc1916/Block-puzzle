@@ -132,7 +132,8 @@ class MusicBrowserActivity : Activity() {
         val link = session.currentUri ?: "https://music.youtube.com/"
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
-        Toast.makeText(this, "Lien copié. Pour les MP3, importe un fichier audio autorisé depuis la bibliothèque.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Lien copié. Ouverture de NoTube…", Toast.LENGTH_SHORT).show()
+        session.loadUri("https://notube.io/")
     }
 
     private fun allowed(value: String): Boolean = try {
@@ -140,6 +141,7 @@ class MusicBrowserActivity : Activity() {
         val host = uri.host?.lowercase() ?: ""
         uri.scheme == "https" && (
             host == "youtube.com" || host.endsWith(".youtube.com") ||
+            host == "notube.io" || host.endsWith(".notube.io") ||
             host == "accounts.google.com" || host == "consent.google.com" ||
             host == "myaccount.google.com"
         )
