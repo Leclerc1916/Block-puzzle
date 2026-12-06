@@ -83,6 +83,28 @@ class MusicBrowserActivity : Activity() {
             }
             override fun onCanGoBack(session: GeckoSession, value: Boolean) { canGoBack = value }
         })
+        session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                val host = Uri.parse(url).host ?: url
+                if (host.contains("notube", ignoreCase = true)) {
+                    runOnUiThread {
+                        Toast.makeText(this@MusicBrowserActivity, "NoTube : chargement de $host", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (currentPageUrl.contains("notube", ignoreCase = true)) {
+                    runOnUiThread {
+                        Toast.makeText(
+                            this@MusicBrowserActivity,
+                            if (success) "Page NoTube chargée." else "Échec du chargement de NoTube.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        })
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val sourceHost = Uri.parse(currentPageUrl).host?.lowercase().orEmpty()
