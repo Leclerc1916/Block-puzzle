@@ -58,6 +58,25 @@ class MainActivity : Activity() {
         receiveShare(intent)
     }
 
+    // GeckoView désactive normalement une session lorsque sa vue n'est plus visible.
+    // On la réactive après le passage de l'activité en arrière-plan pour laisser
+    // le moteur web poursuivre une lecture déjà démarrée.
+    override fun onStop() {
+        super.onStop()
+        if (browserVisible) {
+            browserSession?.setActive(true)
+            browserSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (browserVisible) {
+            browserSession?.setActive(true)
+            browserSession?.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+        }
+    }
+
     private fun drawScreen() {
         browserVisible = false
         browserView?.releaseSession()
