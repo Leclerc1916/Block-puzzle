@@ -133,25 +133,7 @@ class MusicBrowserActivity : Activity() {
                 val name = (rawName?.takeIf { it.isNotBlank() } ?: urlName ?: "fichier_" + System.currentTimeMillis())
                     .substringAfterLast('/').replace(Regex("[^A-Za-z0-9._ -]"), "_")
                 val extension = name.substringAfterLast('.', "").lowercase()
-                val isAudio = mime.startsWith("audio/") || extension in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma")
-                // Do not turn YouTube Music or NoTube playback/conversion into downloadable audio.
-                if (isAudio && (sourceHost == "youtube.com" || sourceHost.endsWith(".youtube.com") ||
-                        sourceHost == "notube.io" || sourceHost.endsWith(".notube.io") ||
-                        sourceHost == "notube.net" || sourceHost.endsWith(".notube.net") ||
-                        sourceHost == "notube.lol" || sourceHost.endsWith(".notube.lol"))) {
-                    runOnUiThread {
-                        Toast.makeText(this@MusicBrowserActivity,
-                            "Téléchargement audio indisponible depuis YouTube Music/NoTube.", Toast.LENGTH_LONG).show()
-                    }
-                    response.body?.close()
-                    return
-                }
-                val body = response.body
-                if (body == null) {
-                    runOnUiThread { Toast.makeText(this@MusicBrowserActivity, "Fichier indisponible.", Toast.LENGTH_SHORT).show() }
-                    return
-                }
-                runOnUiThread {
+                val isAudio = mime.startsWith("audio/") || extension in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma")      
                     // Laisse Android demander à l'utilisateur où enregistrer le fichier.
                     pendingDownloadBody?.close()
                     pendingDownloadBody = body
