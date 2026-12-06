@@ -218,16 +218,18 @@ class MainActivity : Activity() {
         if (web.url.isNullOrBlank() || web.url != url) web.loadUrl(url)
     }
 
-    private fun isAllowedNavigation(value: String): Boolean = try {
-        val uri = Uri.parse(value)
-        if (uri.scheme != "https") return false
-        when (uri.host?.lowercase()) {
-            "music.youtube.com" -> true
-            // Domaine Google autorisé uniquement pour la connexion au compte.
-            "accounts.google.com", "consent.google.com" -> true
-            else -> false
-        }
-    } catch (_: Exception) { false }
+    private fun isAllowedNavigation(value: String): Boolean {
+        return try {
+            val uri = Uri.parse(value)
+            if (uri.scheme != "https") false
+            else when (uri.host?.lowercase()) {
+                "music.youtube.com" -> true
+                // Domaine Google autorisé uniquement pour la connexion au compte.
+                "accounts.google.com", "consent.google.com" -> true
+                else -> false
+            }
+        } catch (_: Exception) { false }
+    }
 
     override fun onBackPressed() {
         if (browserVisible) {
