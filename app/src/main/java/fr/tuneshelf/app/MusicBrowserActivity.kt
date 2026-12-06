@@ -247,6 +247,7 @@ class MusicBrowserActivity : Activity() {
 
     uri.scheme == "https" && (
         host == "music.youtube.com" ||
+        host == "consent.youtube.com" ||
         host == "accounts.google.com" ||
         host == "consent.google.com" ||
         host == "myaccount.google.com" ||
