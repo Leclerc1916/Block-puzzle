@@ -113,7 +113,7 @@ class MusicBrowserActivity : Activity() {
 
     private fun allowed(value: String): Boolean = try {
         val uri = Uri.parse(value)
-        val host = uri.host?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: ""
         uri.scheme == "https" && (
             host == "youtube.com" || host.endsWith(".youtube.com") ||
             host == "accounts.google.com" || host == "consent.google.com" ||
