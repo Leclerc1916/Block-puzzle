@@ -251,8 +251,8 @@ class MusicBrowserActivity : Activity() {
         host == "accounts.google.com" ||
         host == "consent.google.com" ||
         host == "myaccount.google.com" ||
-        host == "notube.lol/fr" ||
-        host.endsWith("notube.lol/fr")
+        host == "notube.lol" ||
+        host.endsWith("notube.lol")
     )
 } catch (_: Exception) {
     false
