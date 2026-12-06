@@ -137,9 +137,9 @@ class MusicBrowserActivity : Activity() {
 
                 // Conserve la protection contre l'extraction audio depuis les services protégés.
                 val isProtectedAudioSource = sourceHost == "youtube.com" || sourceHost.endsWith(".youtube.com") ||
-                    sourceHost == "notube.io" || sourceHost.endsWith(".notube.io") ||
+                    sourceHost == "fr.savemp3.net" || sourceHost.endsWith(".fr.savemp3.net") ||
                     sourceHost == "notube.net" || sourceHost.endsWith(".notube.net") ||
-                    sourceHost == "notube.lol" || sourceHost.endsWith(".notube.lol")
+                    sourceHost == "fr.savemp3.net" || sourceHost.endsWith(".fr.savemp3.net")
                 if (isAudio && isProtectedAudioSource) {
                     runOnUiThread {
                         Toast.makeText(this@MusicBrowserActivity,
@@ -325,8 +325,8 @@ class MusicBrowserActivity : Activity() {
         host == "accounts.google.com" ||
         host == "consent.google.com" ||
         host == "myaccount.google.com" ||
-        host == "notube.lol" ||
-        host.endsWith("notube.lol")
+        host == "fr.savemp3.net" ||
+        host.endsWith("fr.savemp3.net")
     )
 } catch (_: Exception) {
     false
@@ -348,6 +348,6 @@ class MusicBrowserActivity : Activity() {
         private const val REQUEST_SAVE_DOWNLOAD = 710
 
         // Modifie cette adresse pour changer la destination du bouton "Page test".
-        private const val TEST_PAGE_URL = "https://notube.lol/fr"
+        private const val TEST_PAGE_URL = "https://fr.savemp3.net/fr"
     }
 }
