@@ -3,6 +3,9 @@ package fr.tuneshelf.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -27,6 +30,20 @@ class MainActivity : Activity() {
     private lateinit var playlistTabs: LinearLayout
     private lateinit var songsList: LinearLayout
     private lateinit var subtitle: TextView
+    private lateinit var nowTitle: TextView
+    private lateinit var nowState: TextView
+    private lateinit var repeatControl: TextView
+    private lateinit var shuffleControl: TextView
+    private var receiverRegistered = false
+    private val playerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != PlaybackKeepAliveService.ACTION_STATE) return
+            nowTitle.text = intent.getStringExtra(PlaybackKeepAliveService.EXTRA_NOW_TITLE) ?: "Aucun morceau en cours"
+            nowState.text = intent.getStringExtra(PlaybackKeepAliveService.EXTRA_NOW_STATE) ?: "Choisis une musique"
+            updatePlayerControls(intent.getIntExtra(PlaybackKeepAliveService.EXTRA_REPEAT, 0),
+                intent.getBooleanExtra(PlaybackKeepAliveService.EXTRA_SHUFFLE, false))
+        }
+    }
     private val prefs by lazy { getSharedPreferences("local_music", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +73,30 @@ class MainActivity : Activity() {
         actions.addView(button("＋ Playlist") { createPlaylist() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
         root.addView(button("♫ Ouvrir YouTube Music") { openMusicBrowser() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+
+        val playerCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFF202923.toInt(), 16)
+        }
+        playerCard.addView(text("LECTEUR EN COURS", 10, 0xFF9CEB54.toInt(), true))
+        nowTitle = text("Aucun morceau en cours", 15, Color.WHITE, true).apply { setPadding(0, dp(6), 0, dp(2)) }
+        nowState = text("Choisis une musique", 11, 0xFF9CA69F.toInt())
+        playerCard.addView(nowTitle)
+        playerCard.addView(nowState)
+        val playerActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        playerActions.addView(chip("⏮") { sendPlayerAction(PlaybackKeepAliveService.ACTION_PREVIOUS) })
+        playerActions.addView(chip("▶ / ⏸") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6); rightMargin = dp(6) })
+        playerActions.addView(chip("⏭") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
+        playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        repeatControl = chip("Répétition : désactivée") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
+        shuffleControl = chip("Aléatoire : désactivé") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
+        modes.addView(repeatControl, LinearLayout.LayoutParams(0, -2, 1f))
+        modes.addView(shuffleControl, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        playerCard.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        root.addView(playerCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -140,6 +181,39 @@ class MainActivity : Activity() {
         }
         songsList.addView(button("▶ Lire toute la playlist") { playCurrent(0) },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!receiverRegistered) {
+            val filter = IntentFilter(PlaybackKeepAliveService.ACTION_STATE)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(playerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(playerReceiver, filter)
+            receiverRegistered = true
+            sendPlayerAction(PlaybackKeepAliveService.ACTION_REQUEST_STATE)
+        }
+    }
+
+    override fun onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(playerReceiver)
+            receiverRegistered = false
+        }
+        super.onPause()
+    }
+
+    private fun sendPlayerAction(action: String) {
+        val intent = Intent(this, PlaybackKeepAliveService::class.java).setAction(action)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+    }
+
+    private fun updatePlayerControls(repeat: Int, shuffle: Boolean) {
+        repeatControl.text = when (repeat) {
+            1 -> "Répétition : playlist"
+            2 -> "Répétition : morceau"
+            else -> "Répétition : désactivée"
+        }
+        shuffleControl.text = if (shuffle) "Aléatoire : activé ✓" else "Aléatoire : désactivé"
     }
 
     private fun openMusicBrowser() {
