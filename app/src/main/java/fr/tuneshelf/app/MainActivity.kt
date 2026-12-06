@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.widget.*
+import android.content.ComponentName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
         actions.addView(button("＋ Importer") { chooseAudio() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(button("＋ Playlist") { createPlaylist() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        root.addView(button("♫ Ouvrir YouTube Music") { openMusicBrowser() }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -138,6 +140,12 @@ class MainActivity : Activity() {
         }
         songsList.addView(button("▶ Lire toute la playlist") { playCurrent(0) },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+    }
+
+    private fun openMusicBrowser() {
+        val service = Intent(this, GeckoBrowserPlaybackService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+        startActivity(Intent(this, MusicBrowserActivity::class.java))
     }
 
     private fun chooseAudio() {
