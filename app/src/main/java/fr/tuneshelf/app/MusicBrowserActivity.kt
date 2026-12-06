@@ -2,8 +2,12 @@ package fr.tuneshelf.app
 
 import android.app.Activity
 import android.graphics.Color
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,9 +29,24 @@ class MusicBrowserActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(10, 13, 12)
         window.navigationBarColor = Color.rgb(10, 13, 12)
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(10, 13, 12))
+            setOnApplyWindowInsetsListener { view, insets ->
+                val top: Int
+                val bottom: Int
+                if (Build.VERSION.SDK_INT >= 30) {
+                    val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                    top = bars.top
+                    bottom = bars.bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom }
+                }
+                view.setPadding(0, top, 0, bottom)
+                insets
+            }
         }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -36,6 +55,7 @@ class MusicBrowserActivity : Activity() {
         header.addView(control("‹ Retour") { finish() })
         header.addView(control("←") { if (canGoBack) session.goBack() })
         header.addView(control("↻") { session.reload() })
+        header.addView(control("Télécharger") { copyCurrentLink() })
         header.addView(TextView(this).apply {
             text = "YouTube Music"; setTextColor(Color.WHITE); textSize = 15f
             gravity = Gravity.CENTER
@@ -109,6 +129,13 @@ class MusicBrowserActivity : Activity() {
             GeckoBrowserPlaybackService.attach(null)
         }
         super.onDestroy()
+    }
+
+    private fun copyCurrentLink() {
+        val link = session.currentUri ?: "https://music.youtube.com/"
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
+        Toast.makeText(this, "Lien copié. Pour les MP3, importe un fichier audio autorisé depuis la bibliothèque.", Toast.LENGTH_LONG).show()
     }
 
     private fun allowed(value: String): Boolean = try {
