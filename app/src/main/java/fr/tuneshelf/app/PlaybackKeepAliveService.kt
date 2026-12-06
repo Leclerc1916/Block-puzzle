@@ -118,8 +118,8 @@ class PlaybackKeepAliveService : Service() {
         val duration = if (prepared) player?.duration?.toLong() ?: 0L else 0L
         val position = if (prepared) player?.currentPosition?.toLong() ?: 0L else 0L
         session?.setMetadata(android.media.MediaMetadata.Builder()
-            .putString(android.media.MediaMetadata.METADATA_TITLE, titles.getOrNull(index) ?: "TuneShelf")
-            .putLong(android.media.MediaMetadata.METADATA_DURATION, duration).build())
+            .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, titles.getOrNull(index) ?: "TuneShelf")
+            .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, duration).build())
         session?.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
                 PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or
