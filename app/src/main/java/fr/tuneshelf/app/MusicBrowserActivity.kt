@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
@@ -17,6 +18,7 @@ import org.mozilla.geckoview.WebResponse
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 import org.mozilla.geckoview.AllowOrDeny
@@ -35,6 +37,9 @@ class MusicBrowserActivity : Activity() {
     private var pendingPageUrl: String? = null
     private var lastRequestedUrl = "Aucune navigation détectée pour le moment."
     private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private var pendingDownloadBody: InputStream? = null
+    private var pendingDownloadName: String? = null
+    private var pendingDownloadMime: String = "application/octet-stream"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,7 +137,8 @@ class MusicBrowserActivity : Activity() {
                 // Do not turn YouTube Music or NoTube playback/conversion into downloadable audio.
                 if (isAudio && (sourceHost == "youtube.com" || sourceHost.endsWith(".youtube.com") ||
                         sourceHost == "notube.io" || sourceHost.endsWith(".notube.io") ||
-                        sourceHost == "notube.net" || sourceHost.endsWith(".notube.net"))) {
+                        sourceHost == "notube.net" || sourceHost.endsWith(".notube.net") ||
+                        sourceHost == "notube.lol" || sourceHost.endsWith(".notube.lol"))) {
                     runOnUiThread {
                         Toast.makeText(this@MusicBrowserActivity,
                             "Téléchargement audio indisponible depuis YouTube Music/NoTube.", Toast.LENGTH_LONG).show()
@@ -145,21 +151,24 @@ class MusicBrowserActivity : Activity() {
                     runOnUiThread { Toast.makeText(this@MusicBrowserActivity, "Fichier indisponible.", Toast.LENGTH_SHORT).show() }
                     return
                 }
-                downloadExecutor.execute {
+                runOnUiThread {
+                    // Laisse Android demander à l'utilisateur où enregistrer le fichier.
+                    pendingDownloadBody?.close()
+                    pendingDownloadBody = body
+                    pendingDownloadName = name
+                    pendingDownloadMime = mime.ifBlank { "application/octet-stream" }
+                    val create = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = pendingDownloadMime
+                        putExtra(Intent.EXTRA_TITLE, name)
+                    }
                     try {
-                        val folder = File(filesDir, if (isAudio) "music" else "downloads").apply { mkdirs() }
-                        val safeName = if (isAudio && extension.isBlank()) "$name.mp3" else name
-                        val target = File(folder, UUID.randomUUID().toString() + "_" + safeName)
-                        body.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-                        if (isAudio) addAudioToLibrary(target, safeName.substringBeforeLast('.', safeName))
-                        runOnUiThread {
-                            Toast.makeText(this@MusicBrowserActivity,
-                                if (isAudio) "Musique enregistrée dans TuneShelf." else "Fichier enregistré dans TuneShelf.",
-                                Toast.LENGTH_LONG).show()
-                        }
+                        startActivityForResult(create, REQUEST_SAVE_DOWNLOAD)
                     } catch (_: Exception) {
-                        try { body.close() } catch (_: Exception) {}
-                        runOnUiThread { Toast.makeText(this@MusicBrowserActivity, "Échec du téléchargement.", Toast.LENGTH_LONG).show() }
+                        pendingDownloadBody?.close()
+                        pendingDownloadBody = null
+                        pendingDownloadName = null
+                        Toast.makeText(this@MusicBrowserActivity, "Impossible d'ouvrir le gestionnaire de fichiers Android.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -192,6 +201,37 @@ class MusicBrowserActivity : Activity() {
         session.loadUri(currentPageUrl)
     }
 
+    @Deprecated("Legacy result API used for the Android system save-file picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SAVE_DOWNLOAD) return
+        val body = pendingDownloadBody
+        val name = pendingDownloadName ?: "download"
+        pendingDownloadBody = null
+        pendingDownloadName = null
+        if (resultCode != RESULT_OK || data?.data == null || body == null) {
+            try { body?.close() } catch (_: Exception) {}
+            return
+        }
+        val destination = data.data!!
+        val mime = pendingDownloadMime
+        downloadExecutor.execute {
+            try {
+                contentResolver.openOutputStream(destination)?.use { output ->
+                    body.use { input -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Destination inaccessible")
+                runOnUiThread {
+                    Toast.makeText(this, "Fichier enregistré : $name", Toast.LENGTH_LONG).show()
+                }
+            } catch (_: Exception) {
+                try { body.close() } catch (_: Exception) {}
+                runOnUiThread {
+                    Toast.makeText(this, "Échec de l'enregistrement du fichier.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         if (::session.isInitialized) {
@@ -217,6 +257,8 @@ class MusicBrowserActivity : Activity() {
             session.close()
             GeckoBrowserPlaybackService.attach(null)
         }
+        try { pendingDownloadBody?.close() } catch (_: Exception) {}
+        pendingDownloadBody = null
         downloadExecutor.shutdown()
         super.onDestroy()
     }
@@ -296,6 +338,7 @@ class MusicBrowserActivity : Activity() {
 
     companion object {
         const val EXTRA_URL = "music_url"
+        private const val REQUEST_SAVE_DOWNLOAD = 710
 
         // Modifie cette adresse pour changer la destination du bouton "Page test".
         private const val TEST_PAGE_URL = "https://notube.lol/fr"
