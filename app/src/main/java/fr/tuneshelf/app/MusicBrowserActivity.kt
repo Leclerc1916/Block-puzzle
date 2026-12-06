@@ -223,7 +223,8 @@ class MusicBrowserActivity : Activity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
         Toast.makeText(this, "Lien copié. Ouverture de NoTube…", Toast.LENGTH_SHORT).show()
-        session.loadUri("https://notube.lol/fr/youtube-app-472")
+        currentPageUrl = "https://notube.io/"
+        session.loadUri(currentPageUrl)
     }
 
     private fun allowed(value: String): Boolean = try {
