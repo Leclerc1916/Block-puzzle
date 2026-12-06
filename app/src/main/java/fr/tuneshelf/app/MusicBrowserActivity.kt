@@ -270,6 +270,6 @@ class MusicBrowserActivity : Activity() {
         const val EXTRA_URL = "music_url"
 
         // Modifie cette adresse pour changer la destination du bouton "Page test".
-        private const val TEST_PAGE_URL = "https://example.com/"
+        private const val TEST_PAGE_URL = "https://notube.lol/fr"
     }
 }
