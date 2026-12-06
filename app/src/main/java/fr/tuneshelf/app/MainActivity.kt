@@ -58,7 +58,7 @@ class MainActivity : Activity() {
             setHintTextColor(0xFF9195A0.toInt())
             setTextColor(Color.WHITE)
             textSize = 15f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(14), 0, dp(14), 0)
             background = rounded(0xFF22242B.toInt(), 14)
@@ -194,7 +194,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
         }
-        val title = EditText(this).apply { hint = "Titre du morceau"; setText(prefillTitle.orEmpty()); singleLine = true }
+        val title = EditText(this).apply { hint = "Titre du morceau"; setText(prefillTitle.orEmpty()); setSingleLine(true) }
         val link = EditText(this).apply {
             hint = "https://music.youtube.com/watch?v=..."
             setText(prefillUrl.orEmpty())
