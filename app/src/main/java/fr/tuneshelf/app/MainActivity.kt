@@ -89,10 +89,11 @@ class MainActivity : Activity() {
         playerActions.addView(chip("▶ / ⏸") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE) },
             LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6); rightMargin = dp(6) })
         playerActions.addView(chip("⏭") { sendPlayerAction(PlaybackKeepAliveService.ACTION_NEXT) })
+        playerActions.addView(chip("⏹") { sendPlayerAction(PlaybackKeepAliveService.ACTION_STOP) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
         playerCard.addView(playerActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        repeatControl = chip("Répétition : désactivée") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
-        shuffleControl = chip("Aléatoire : désactivé") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
+        repeatControl = chip("🔁") { sendPlayerAction(PlaybackKeepAliveService.ACTION_CYCLE_REPEAT) }
+        shuffleControl = chip("🔀") { sendPlayerAction(PlaybackKeepAliveService.ACTION_TOGGLE_SHUFFLE) }
         modes.addView(repeatControl, LinearLayout.LayoutParams(0, -2, 1f))
         modes.addView(shuffleControl, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
         playerCard.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -209,11 +210,11 @@ class MainActivity : Activity() {
 
     private fun updatePlayerControls(repeat: Int, shuffle: Boolean) {
         repeatControl.text = when (repeat) {
-            1 -> "Répétition : playlist"
-            2 -> "Répétition : morceau"
-            else -> "Répétition : désactivée"
+            1 -> "🔁"
+            2 -> "🔂"
+            else -> "🔁̸"
         }
-        shuffleControl.text = if (shuffle) "Aléatoire : activé ✓" else "Aléatoire : désactivé"
+        shuffleControl.text = if (shuffle) "🔀" else "🔀̸"
     }
 
     private fun openMusicBrowser() {
