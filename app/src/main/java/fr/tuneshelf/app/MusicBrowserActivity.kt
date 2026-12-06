@@ -164,12 +164,23 @@ class MusicBrowserActivity : Activity() {
 
     companion object {
         private const val SPOTIFY_HOME = "https://open.spotify.com/"
+        // Spotify sign-in can use Spotify accounts or federated identity providers.
+        // Keep this allowlist explicit: do not open arbitrary third-party sites.
         private val ALLOWED_DOMAINS = listOf(
             "spotify.com",
             "scdn.co",
             "spotifycdn.com",
             "spotifycdn.net",
-            "spotify.net"
+            "spotify.net",
+            "google.com",
+            "googleapis.com",
+            "gstatic.com",
+            "googleusercontent.com",
+            "apple.com",
+            "icloud.com",
+            "facebook.com",
+            "facebook.net",
+            "fbcdn.net"
         )
     }
 }
@@ -185,7 +196,7 @@ private object SpotifyRuntime {
 
     private fun createRuntime(context: Context): GeckoRuntime {
         val contentBlocking = ContentBlocking.Settings.Builder()
-            .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_NON_TRACKERS)
+            .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)
             .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
             .build()
         val settings = GeckoRuntimeSettings.Builder()
