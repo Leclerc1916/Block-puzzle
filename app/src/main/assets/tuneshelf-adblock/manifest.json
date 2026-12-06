@@ -1,22 +1,19 @@
 {
   "manifest_version": 2,
-  "name": "TuneShelf AdBlock",
-  "version": "1.1.0",
-  "description": "Filtrage des requêtes publicitaires et de suivi avec des listes actualisées.",
+  "name": "TuneShelf Advanced AdBlock",
+  "version": "2.0.0",
+  "description": "ABP-style network and cosmetic filtering using EasyList, EasyPrivacy and uBlock filter lists.",
   "browser_specific_settings": {
     "gecko": {
       "id": "adblock@tuneshelf.app",
       "strict_min_version": "128.0"
     }
   },
-  "permissions": [
-    "webRequest",
-    "webRequestBlocking",
-    "storage",
-    "<all_urls>"
-  ],
-  "background": {
-    "scripts": ["background.js"],
-    "persistent": true
-  }
+  "permissions": ["webRequest", "webRequestBlocking", "storage", "<all_urls>"],
+  "background": {"scripts": ["background.js"], "persistent": true},
+  "content_scripts": [{
+    "matches": ["https://*.youtube.com/*", "https://youtube.com/*"],
+    "js": ["content.js"],
+    "run_at": "document_start"
+  }]
 }
