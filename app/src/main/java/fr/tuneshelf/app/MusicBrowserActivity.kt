@@ -31,6 +31,8 @@ class MusicBrowserActivity : Activity() {
     private lateinit var session: GeckoSession
     private var canGoBack = false
     private var currentPageUrl = "https://music.youtube.com/"
+    private var pendingPageUrl: String? = null
+    private var testingYouTubeNavigation = false
     private val downloadExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,26 +82,33 @@ class MusicBrowserActivity : Activity() {
                 }
                 return if (allowed) GeckoResult.allow() else GeckoResult.deny()
             }
+
+            override fun onLocationChange(
+                session: GeckoSession,
+                url: String?,
+                permissions: List<GeckoSession.PermissionDelegate.ContentPermission>,
+                hasUserGesture: Boolean
+            ) {
+                if (!url.isNullOrBlank() && allowed(url)) pendingPageUrl = url
+            }
+
             override fun onCanGoBack(session: GeckoSession, value: Boolean) { canGoBack = value }
         })
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
-                // Track the URL that GeckoView actually starts loading, not a requested destination.
-                currentPageUrl = url
-                val host = Uri.parse(url).host ?: url
-                if (host.contains("notube", ignoreCase = true)) {
-                    runOnUiThread {
-                        Toast.makeText(this@MusicBrowserActivity, "NoTube : chargement de $host", Toast.LENGTH_SHORT).show()
-                    }
-                }
+                pendingPageUrl = url
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
-                if (currentPageUrl.contains("notube", ignoreCase = true)) {
+                if (success) {
+                    pendingPageUrl?.let { if (allowed(it)) currentPageUrl = it }
+                }
+                if (testingYouTubeNavigation) {
+                    testingYouTubeNavigation = false
                     runOnUiThread {
                         Toast.makeText(
                             this@MusicBrowserActivity,
-                            if (success) "Page NoTube chargée." else "Échec du chargement de NoTube.",
+                            if (success) "Page YouTube chargée." else "Échec du chargement de YouTube.",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -223,8 +232,10 @@ class MusicBrowserActivity : Activity() {
         val link = currentPageUrl
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Lien du morceau", link))
-        Toast.makeText(this, "Lien copié. Ouverture de la page de test…", Toast.LENGTH_SHORT).show()
-        session.loadUri("https://youtube.com/")
+        Toast.makeText(this, "Lien de la page actuelle copié. Ouverture de YouTube…", Toast.LENGTH_SHORT).show()
+        testingYouTubeNavigation = true
+        pendingPageUrl = null
+        session.loadUri("https://www.youtube.com/")
     }
 
     private fun allowed(value: String): Boolean = try {
