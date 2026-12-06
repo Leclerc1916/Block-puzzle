@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var shuffleControl: PlayerIconView
     private lateinit var playControl: PlayerIconView
     private var isPlaying = false
+    private var pendingExportTrack: Track? = null
     private var receiverRegistered = false
     private val playerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -181,6 +182,7 @@ class MainActivity : Activity() {
             info.addView(text(track.title, 14, Color.WHITE, true))
             info.addView(text("Fichier audio local", 11, 0xFF8F9992.toInt()).apply { setPadding(0, dp(4), 0, 0) })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(chip("⇧") { exportTrack(track) })
             row.addView(chip("▶") { playCurrent(index) })
             row.addView(TextView(this).apply {
                 text = "×"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFFADB8B0.toInt())
@@ -245,6 +247,22 @@ class MainActivity : Activity() {
     @Deprecated("Legacy result API kept for compatibility with the current simple Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_EXPORT) {
+            val track = pendingExportTrack
+            pendingExportTrack = null
+            if (resultCode == RESULT_OK && data?.data != null && track != null) {
+                try {
+                    val source = File(File(filesDir, "music"), track.file)
+                    contentResolver.openOutputStream(data.data!!)?.use { output ->
+                        source.inputStream().use { input -> input.copyTo(output) }
+                    } ?: throw IllegalStateException("Destination inaccessible")
+                    Toast.makeText(this, "Fichier exporté sur le téléphone.", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Impossible d'exporter ce fichier.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
         if (requestCode != REQUEST_AUDIO || resultCode != RESULT_OK || data == null) return
         val uris = mutableListOf<Uri>()
         data.clipData?.let { clip -> for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri) }
@@ -267,6 +285,22 @@ class MainActivity : Activity() {
             save()
             render()
             Toast.makeText(this, "$imported musique(s) importée(s).", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Android ouvre son sélecteur système afin que l'utilisateur choisisse le dossier et le nom du fichier exporté.
+    private fun exportTrack(track: Track) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            putExtra(Intent.EXTRA_TITLE, track.title + "." + File(track.file).extension.ifBlank { "mp3" })
+        }
+        pendingExportTrack = track
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT)
+        } catch (_: Exception) {
+            pendingExportTrack = null
+            Toast.makeText(this, "Le gestionnaire de fichiers Android est indisponible.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -476,5 +510,5 @@ class MainActivity : Activity() {
     ).apply { cornerRadius = dp(radius).toFloat() }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    companion object { private const val REQUEST_AUDIO = 402 }
+    companion object { private const val REQUEST_AUDIO = 402; private const val REQUEST_EXPORT = 403 }
 }
