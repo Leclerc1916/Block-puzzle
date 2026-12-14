@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         })
 
         root.addView(TextView(this).apply {
-            text = "La protection renforcée de GeckoView limite certains traqueurs connus. Elle ne supprime pas les publicités audio de Spotify."
+            text = "Le filtre intégré bloque certains domaines publicitaires et de suivi. Il ne supprime pas les publicités audio de Spotify."
             textSize = 12f
             setTextColor(0xFF9FB2A5.toInt())
             gravity = Gravity.CENTER
@@ -104,9 +104,7 @@ class MainActivity : Activity() {
     }
 
     private fun openSpotify() {
-        val service = Intent(this, GeckoBrowserPlaybackService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
-        startActivity(Intent(this, MusicBrowserActivity::class.java))
+        startActivity(Intent(this, fr.tuneshelf.app.spotify.SpotifyWebViewActivity::class.java))
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
