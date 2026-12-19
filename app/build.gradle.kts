@@ -27,5 +27,5 @@ android {
 
 dependencies {
     // Secure external OAuth browser tabs for Spotify / Google sign-in.
-    implementation("androidx.browser:browser:1.10.0")
+    implementation("androidx.browser:browser:1.8.0")
 }
