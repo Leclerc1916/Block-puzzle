@@ -26,5 +26,6 @@ android {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview:140.0.20250707120347")
+    // The active Spotify screen uses Android WebView; the legacy GeckoView
+    // implementation is no longer declared or used by the app.
 }
