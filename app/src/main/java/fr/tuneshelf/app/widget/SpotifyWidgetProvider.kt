@@ -6,13 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.RemoteViews
 import android.widget.Toast
 import fr.tuneshelf.app.R
 import fr.tuneshelf.app.spotify.SpotifyWebViewActivity
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Date
 
 class SpotifyWidgetProvider : AppWidgetProvider() {
@@ -82,59 +80,79 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
     }
 
     private fun updateOne(context: Context, widgetId: Int) {
-        val config = WidgetConfigStore.load(context, widgetId)
         if (!SpotifyTokenStore.isConnected(context)) {
             showMessage(context, widgetId, "Connecte ton compte Spotify dans les paramètres du widget.")
             return
         }
 
+        val config = WidgetConfigStore.load(context, widgetId)
         val data = SpotifyApiClient.fetchSnapshot(context, config)
+        WidgetPageStore.save(context, widgetId, data.pages)
+
         val views = RemoteViews(context.packageName, R.layout.widget_spotify)
         val accent = config.accentColor()
         views.setInt(R.id.widget_brand, "setTextColor", accent)
-        views.setInt(R.id.widget_status, "setTextColor", accent)
-        views.setInt(R.id.widget_accent, "setBackgroundColor", accent)
         views.setTextViewText(R.id.widget_account, data.accountName ?: "Spotify")
-        views.setTextViewText(R.id.widget_track_title, data.trackTitle ?: "Données Spotify")
-        views.setTextViewText(R.id.widget_track_artist, data.trackArtist ?: "Actualise pour récupérer les informations")
-        views.setTextViewText(R.id.widget_status, data.trackStatus ?: "SYNCHRONISÉ")
-        views.setTextViewText(R.id.widget_play_pause, if (data.isPlaying) "Ⅱ" else "▶")
+        views.setTextViewText(R.id.widget_status, data.trackStatus ?: "SPOTIFY")
+        views.setTextViewText(R.id.widget_updated, android.text.format.DateFormat.getTimeFormat(context).format(Date()))
         views.setProgressBar(R.id.widget_progress, 1000, data.progress, false)
         views.setTextViewText(R.id.widget_progress_text, data.progressText)
-        views.setTextViewText(
-            R.id.widget_details,
-            if (data.details.isEmpty()) "Active des sections dans les paramètres du widget."
-            else data.details.joinToString("  •  ")
-        )
-        views.setTextViewText(
-            R.id.widget_updated,
-            "Mis à jour à " + android.text.format.DateFormat.getTimeFormat(context).format(Date())
-        )
-        views.setImageViewResource(R.id.widget_cover, android.R.drawable.ic_media_play)
-        val cover = downloadCover(data.coverUrl)
-        if (cover != null) views.setImageViewBitmap(R.id.widget_cover, cover)
+        views.setInt(R.id.widget_progress, "setProgressTintList", accent)
+        views.setTextViewText(R.id.widget_play_pause, if (data.isPlaying) "Ⅱ" else "▶")
+
         attachButtons(context, views, widgetId)
-        AppWidgetManager.getInstance(context).updateAppWidget(widgetId, views)
+        attachCarousel(context, views, widgetId)
+        val manager = AppWidgetManager.getInstance(context)
+        manager.updateAppWidget(widgetId, views)
+        manager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_stack)
     }
 
     private fun showMessage(context: Context, widgetId: Int, message: String) {
-        val config = WidgetConfigStore.load(context, widgetId)
+        WidgetPageStore.save(
+            context,
+            widgetId,
+            listOf(
+                SpotifyWidgetPage(
+                    "TUNESHELF",
+                    "Connecte ton compte Spotify",
+                    message,
+                    null,
+                    "Ouvre les paramètres du widget pour commencer"
+                )
+            )
+        )
         val views = RemoteViews(context.packageName, R.layout.widget_spotify)
-        views.setInt(R.id.widget_brand, "setTextColor", config.accentColor())
-        views.setInt(R.id.widget_status, "setTextColor", config.accentColor())
-        views.setInt(R.id.widget_accent, "setBackgroundColor", config.accentColor())
+        views.setTextViewText(R.id.widget_brand, "TUNESHELF")
         views.setTextViewText(R.id.widget_account, "Spotify")
-        views.setTextViewText(R.id.widget_track_title, "TuneShelf")
-        views.setTextViewText(R.id.widget_track_artist, message)
         views.setTextViewText(R.id.widget_status, "EN ATTENTE")
-        views.setTextViewText(R.id.widget_play_pause, "▶")
-        views.setTextViewText(R.id.widget_details, "Ouvre les paramètres pour connecter ton compte.")
         views.setTextViewText(R.id.widget_updated, "")
         views.setProgressBar(R.id.widget_progress, 1000, 0, false)
         views.setTextViewText(R.id.widget_progress_text, "")
-        views.setImageViewResource(R.id.widget_cover, android.R.drawable.ic_media_play)
+        views.setTextViewText(R.id.widget_play_pause, "▶")
         attachButtons(context, views, widgetId)
-        AppWidgetManager.getInstance(context).updateAppWidget(widgetId, views)
+        attachCarousel(context, views, widgetId)
+        val manager = AppWidgetManager.getInstance(context)
+        manager.updateAppWidget(widgetId, views)
+        manager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_stack)
+    }
+
+    private fun attachCarousel(context: Context, views: RemoteViews, widgetId: Int) {
+        val serviceIntent = Intent(context, SpotifyWidgetRemoteViewsService::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            data = Uri.parse("tuneshelf-widget://carousel/$widgetId")
+        }
+        views.setRemoteAdapter(R.id.widget_stack, serviceIntent)
+        views.setEmptyView(R.id.widget_stack, R.id.widget_empty)
+
+        val openIntent = context.packageManager.getLaunchIntentForPackage("com.spotify.music")
+            ?: Intent(context, SpotifyWebViewActivity::class.java)
+        val openPending = PendingIntent.getActivity(
+            context,
+            widgetId * 10 + REQUEST_OPEN,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setPendingIntentTemplate(R.id.widget_stack, openPending)
     }
 
     private fun attachButtons(context: Context, views: RemoteViews, widgetId: Int) {
@@ -162,16 +180,6 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(R.id.widget_settings, settingsPending)
-
-        val openIntent = context.packageManager.getLaunchIntentForPackage("com.spotify.music")
-            ?: Intent(context, SpotifyWebViewActivity::class.java)
-        val openPending = PendingIntent.getActivity(
-            context, widgetId * 10 + REQUEST_OPEN, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        views.setOnClickPendingIntent(R.id.widget_open, openPending)
-        views.setOnClickPendingIntent(R.id.widget_cover, openPending)
-        views.setOnClickPendingIntent(R.id.widget_track_title, openPending)
     }
 
     private fun broadcastPending(
@@ -203,21 +211,6 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
             context, widgetId * 10 + requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    private fun downloadCover(url: String?): android.graphics.Bitmap? {
-        if (url.isNullOrBlank() || !url.startsWith("https://")) return null
-        var connection: HttpURLConnection? = null
-        return try {
-            connection = URL(url).openConnection() as HttpURLConnection
-            connection.connectTimeout = 5000
-            connection.readTimeout = 5000
-            connection.inputStream.use { BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection?.disconnect()
-        }
     }
 
     companion object {
