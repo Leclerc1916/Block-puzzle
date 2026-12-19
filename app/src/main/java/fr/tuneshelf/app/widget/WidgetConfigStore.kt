@@ -8,7 +8,7 @@ data class WidgetConfig(
     val showRecent: Boolean = true,
     val showTopTrack: Boolean = true,
     val showTopArtist: Boolean = true,
-    val showPlaylists: Boolean = false,
+    val showPlaylists: Boolean = true,
     val showProfile: Boolean = false,
     val accent: String = "green"
 ) {
@@ -30,7 +30,7 @@ object WidgetConfigStore {
             showRecent = bool("recent", true),
             showTopTrack = bool("top_track", true),
             showTopArtist = bool("top_artist", true),
-            showPlaylists = bool("playlists", false),
+            showPlaylists = bool("playlists", true),
             showProfile = bool("profile", false),
             accent = prefs.getString(key(widgetId, "accent"), "green") ?: "green"
         )
