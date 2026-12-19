@@ -59,7 +59,7 @@ class SpotifyWidgetConfigActivity : Activity() {
             setPadding(0, dp(18), 0, dp(8))
         })
         content.addView(TextView(this).apply {
-            text = "Choisis les informations Spotify qui apparaîtront sur ton écran d'accueil."
+            text = "Choisis les informations Spotify qui apparaîtront sur ton écran d'accueil.\n\nDans le widget, fais glisser les cartes vers le haut ou le bas pour parcourir ton titre préféré, tes artistes, tes écoutes récentes et tes playlists."
             textSize = 14f
             setTextColor(0xFFB8C9BE.toInt())
             setPadding(0, 0, 0, dp(14))
