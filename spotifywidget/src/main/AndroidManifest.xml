@@ -10,19 +10,19 @@
         android:icon="@android:drawable/ic_media_play"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".widget.SpotifyWidgetHomeActivity" android:exported="true">
+        <activity android:name="fr.tuneshelf.spotifywidget.widget.SpotifyWidgetHomeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
         <activity
-            android:name=".widget.SpotifyWidgetConfigActivity"
+            android:name="fr.tuneshelf.spotifywidget.widget.SpotifyWidgetConfigActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
-            android:name=".widget.SpotifyAuthActivity"
+            android:name="fr.tuneshelf.spotifywidget.widget.SpotifyAuthActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden">
@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
         <receiver
-            android:name=".widget.SpotifyWidgetProvider"
+            android:name="fr.tuneshelf.spotifywidget.widget.SpotifyWidgetProvider"
             android:label="Spotify Widget"
             android:exported="true">
             <intent-filter>
