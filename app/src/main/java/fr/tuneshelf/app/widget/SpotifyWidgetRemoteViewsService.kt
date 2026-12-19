@@ -54,6 +54,7 @@ private class SpotifyWidgetRemoteViewsFactory(
         views.setTextViewText(R.id.page_title, page.title)
         views.setTextViewText(R.id.page_subtitle, page.subtitle)
         views.setTextViewText(R.id.page_footnote, page.footnote)
+        views.setOnClickFillInIntent(R.id.page_card, Intent())
         views.setImageViewResource(R.id.page_cover, android.R.drawable.ic_media_play)
 
         val imageUrl = page.imageUrl
