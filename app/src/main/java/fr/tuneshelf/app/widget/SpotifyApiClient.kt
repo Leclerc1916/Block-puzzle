@@ -17,7 +17,8 @@ data class SpotifyWidgetSnapshot(
     val coverUrl: String? = null,
     val progress: Int = 0,
     val progressText: String = "",
-    val details: List<String> = emptyList()
+    val details: List<String> = emptyList(),
+    val pages: List<SpotifyWidgetPage> = emptyList()
 )
 
 object SpotifyApiClient {
@@ -57,6 +58,7 @@ object SpotifyApiClient {
         var progressText = ""
         val details = mutableListOf<String>()
         val errors = mutableListOf<String>()
+        val pages = mutableListOf<SpotifyWidgetPage>()
 
         if (config.showCurrent) {
             try {
@@ -75,10 +77,28 @@ object SpotifyApiClient {
                             .toInt().coerceIn(0, 1000)
                         progressText = formatTime(elapsed) + " / " + formatTime(duration)
                     }
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "LECTURE EN COURS",
+                            title ?: "Morceau en cours",
+                            artist ?: "",
+                            cover,
+                            "Lecture actuelle sur ton compte Spotify"
+                        )
+                    )
                 } else {
                     status = "AUCUNE LECTURE"
                     title = "Rien en lecture pour le moment"
                     artist = "Ouvre Spotify pour commencer"
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "LECTURE EN COURS",
+                            title ?: "Aucune lecture",
+                            artist ?: "",
+                            null,
+                            "Lance un titre pour voir sa pochette ici"
+                        )
+                    )
                 }
             } catch (_: Exception) {
                 errors.add("lecture")
@@ -95,73 +115,206 @@ object SpotifyApiClient {
             }
         }
 
+        if (config.showTopTrack) {
+            try {
+                val top = getJson(context, "/me/top/tracks?limit=5&time_range=medium_term", clientId)
+                val items = top.optJSONArray("items")
+                if (items == null || items.length() == 0) {
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "TON TOP TITRE",
+                            "Pas encore de titre préféré",
+                            "Spotify n'a pas assez de données pour établir ce classement.",
+                            null,
+                            "Classement calculé sur environ six mois"
+                        )
+                    )
+                } else {
+                    for (index in 0 until items.length()) {
+                        val item = items.optJSONObject(index) ?: continue
+                        val trackName = item.optString("name", "Titre inconnu")
+                        val trackArtist = artistNames(item)
+                        val albumCover = firstImage(item.optJSONObject("album"))
+                        if (index == 0 && cover.isNullOrBlank()) cover = albumCover
+                        pages.add(
+                            SpotifyWidgetPage(
+                                if (index == 0) "TON TITRE PRÉFÉRÉ" else "TON TOP TITRES · #${index + 1}",
+                                trackName,
+                                trackArtist,
+                                albumCover,
+                                "Tes titres les plus écoutés sur environ six mois"
+                            )
+                        )
+                    }
+                    val first = items.optJSONObject(0)
+                    if (first != null) {
+                        details.add(
+                            "Titre préféré : " + first.optString("name", "Inconnu") +
+                                if (artistNames(first).isBlank()) "" else " — " + artistNames(first)
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                errors.add("tops titres")
+            }
+        }
+
+        if (config.showTopArtist) {
+            try {
+                val top = getJson(context, "/me/top/artists?limit=5&time_range=medium_term", clientId)
+                val items = top.optJSONArray("items")
+                if (items == null || items.length() == 0) {
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "TON ARTISTE PRÉFÉRÉ",
+                            "Pas encore de classement",
+                            "Spotify n'a pas assez de données pour établir ce classement.",
+                            null,
+                            "Classement calculé sur environ six mois"
+                        )
+                    )
+                } else {
+                    for (index in 0 until items.length()) {
+                        val item = items.optJSONObject(index) ?: continue
+                        val name = item.optString("name", "Artiste inconnu")
+                        val image = firstImage(item)
+                        val genres = item.optJSONArray("genres")
+                        val genreText = if (genres != null && genres.length() > 0) {
+                            genres.optString(0)
+                        } else {
+                            "Artiste le plus écouté"
+                        }
+                        if (index == 0 && cover.isNullOrBlank()) cover = image
+                        pages.add(
+                            SpotifyWidgetPage(
+                                if (index == 0) "TON ARTISTE PRÉFÉRÉ" else "TON TOP ARTISTES · #${index + 1}",
+                                name,
+                                genreText,
+                                image,
+                                "Tes artistes les plus écoutés sur environ six mois"
+                            )
+                        )
+                    }
+                    val first = items.optJSONObject(0)
+                    if (first != null) details.add("Artiste préféré : " + first.optString("name", "Inconnu"))
+                }
+            } catch (_: Exception) {
+                errors.add("tops artistes")
+            }
+        }
+
         if (config.showRecent) {
             try {
-                val recent = getJson(context, "/me/player/recently-played?limit=1", clientId)
-                val first = recent.optJSONArray("items")?.optJSONObject(0)
-                val track = first?.optJSONObject("track") ?: first?.optJSONObject("item")
-                if (track != null) {
-                    val recentArtist = artistNames(track)
-                    details.add("Dernière écoute : " + track.optString("name", "Titre récent") +
-                        if (recentArtist.isBlank()) "" else " — " + recentArtist)
-                    if (cover.isNullOrBlank()) cover = firstImage(track.optJSONObject("album"))
+                val recent = getJson(context, "/me/player/recently-played?limit=5", clientId)
+                val items = recent.optJSONArray("items")
+                if (items == null || items.length() == 0) {
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "DERNIÈRES ÉCOUTES",
+                            "Aucune écoute récente",
+                            "Ton historique Spotify apparaîtra ici.",
+                            null,
+                            "Historique de lecture"
+                        )
+                    )
                 } else {
-                    details.add("Dernière écoute : aucune donnée")
+                    for (index in 0 until items.length()) {
+                        val entry = items.optJSONObject(index) ?: continue
+                        val track = entry.optJSONObject("track") ?: continue
+                        val trackName = track.optString("name", "Titre récent")
+                        val trackArtist = artistNames(track)
+                        val albumCover = firstImage(track.optJSONObject("album"))
+                        if (index == 0 && cover.isNullOrBlank()) cover = albumCover
+                        pages.add(
+                            SpotifyWidgetPage(
+                                "DERNIÈRE ÉCOUTE · #${index + 1}",
+                                trackName,
+                                trackArtist,
+                                albumCover,
+                                "Écouté récemment"
+                            )
+                        )
+                    }
+                    val first = items.optJSONObject(0)?.optJSONObject("track")
+                    if (first != null) {
+                        details.add(
+                            "Dernière écoute : " + first.optString("name", "Titre récent") +
+                                if (artistNames(first).isBlank()) "" else " — " + artistNames(first)
+                        )
+                    }
                 }
             } catch (_: Exception) {
                 errors.add("historique")
             }
         }
 
-        if (config.showTopTrack) {
-            try {
-                val top = getJson(context, "/me/top/tracks?limit=1&time_range=medium_term", clientId)
-                val first = top.optJSONArray("items")?.optJSONObject(0)
-                if (first != null) {
-                    val topArtist = artistNames(first)
-                    details.add("Titre préféré : " + first.optString("name", "Inconnu") +
-                        if (topArtist.isBlank()) "" else " — " + topArtist)
-                    if (cover.isNullOrBlank()) cover = firstImage(first.optJSONObject("album"))
-                } else {
-                    details.add("Titre préféré : pas encore disponible")
-                }
-            } catch (_: Exception) {
-                errors.add("tops")
-            }
-        }
-
-        if (config.showTopArtist) {
-            try {
-                val top = getJson(context, "/me/top/artists?limit=1&time_range=medium_term", clientId)
-                val first = top.optJSONArray("items")?.optJSONObject(0)
-                if (first != null) {
-                    details.add("Artiste préféré : " + first.optString("name", "Inconnu"))
-                    if (cover.isNullOrBlank()) cover = firstImage(first)
-                } else {
-                    details.add("Artiste préféré : pas encore disponible")
-                }
-            } catch (_: Exception) {
-                errors.add("tops")
-            }
-        }
-
         if (config.showPlaylists) {
             try {
-                val playlists = getJson(context, "/me/playlists?limit=1", clientId)
-                val first = playlists.optJSONArray("items")?.optJSONObject(0)
-                val total = playlists.optInt("total", 0)
-                details.add(
-                    if (first != null) "Playlists : " + total + " — " + first.optString("name", "Playlist")
-                    else "Playlists : aucune playlist trouvée"
-                )
-                if (cover.isNullOrBlank() && first != null) cover = firstImage(first)
+                val playlistResponse = getJson(context, "/me/playlists?limit=10", clientId)
+                val items = playlistResponse.optJSONArray("items")
+                val total = playlistResponse.optInt("total", 0)
+                if (items == null || items.length() == 0) {
+                    pages.add(
+                        SpotifyWidgetPage(
+                            "TES PLAYLISTS",
+                            "Aucune playlist trouvée",
+                            "Tes playlists Spotify apparaîtront ici.",
+                            null,
+                            "Bibliothèque Spotify"
+                        )
+                    )
+                } else {
+                    for (index in 0 until items.length()) {
+                        val playlist = items.optJSONObject(index) ?: continue
+                        val name = playlist.optString("name", "Playlist")
+                        val owner = playlist.optJSONObject("owner")?.optString("display_name", "")
+                        val trackCount = playlist.optJSONObject("tracks")?.optInt("total", 0) ?: 0
+                        val image = firstImage(playlist)
+                        if (cover.isNullOrBlank()) cover = image
+                        pages.add(
+                            SpotifyWidgetPage(
+                                if (index == 0) "TES PLAYLISTS · ${total} AU TOTAL" else "PLAYLIST · #${index + 1}",
+                                name,
+                                if (owner.isNullOrBlank()) "$trackCount titres" else "$trackCount titres · $owner",
+                                image,
+                                "Ta bibliothèque Spotify"
+                            )
+                        )
+                    }
+                    details.add("Playlists : $total")
+                }
             } catch (_: Exception) {
                 errors.add("playlists")
             }
         }
 
-        if (errors.isNotEmpty()) details.add("Certaines données ne sont pas disponibles avec cette autorisation Spotify.")
-        return SpotifyWidgetSnapshot(account, title, artist, status, isPlaying, cover, progress, progressText, details.take(5))
+        if (pages.isEmpty()) {
+            pages.add(
+                SpotifyWidgetPage(
+                    "TUNESHELF",
+                    "Aucune carte à afficher",
+                    "Active au moins une section dans les paramètres du widget.",
+                    null,
+                    ""
+                )
+            )
+        }
+        if (errors.isNotEmpty()) {
+            pages.add(
+                SpotifyWidgetPage(
+                    "DONNÉES PARTIELLES",
+                    "Certaines données sont indisponibles",
+                    "Vérifie les autorisations Spotify et actualise le widget.",
+                    null,
+                    errors.joinToString(" · ")
+                )
+            )
+        }
+
+        return SpotifyWidgetSnapshot(
+            account, title, artist, status, isPlaying, cover, progress,
+            progressText, details.take(5), pages.take(20)
+        )
     }
 
     /**
