@@ -11,7 +11,6 @@ import android.widget.RemoteViews
 import fr.tuneshelf.app.R
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.DateFormat
 import java.util.Date
 
 class SpotifyWidgetProvider : AppWidgetProvider() {
@@ -62,8 +61,8 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
         val data = SpotifyApiClient.fetchSnapshot(context, config)
         val views = RemoteViews(context.packageName, R.layout.widget_spotify)
         val accent = config.accentColor()
-        views.setTextColor(R.id.widget_brand, accent)
-        views.setTextColor(R.id.widget_status, accent)
+        views.setInt(R.id.widget_brand, "setTextColor", accent)
+        views.setInt(R.id.widget_status, "setTextColor", accent)
         views.setInt(R.id.widget_accent, "setBackgroundColor", accent)
         views.setTextViewText(R.id.widget_account, data.accountName ?: "Spotify")
         views.setTextViewText(R.id.widget_track_title, data.trackTitle ?: "Données Spotify")
@@ -76,7 +75,7 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
             if (data.details.isEmpty()) "Active des sections dans les paramètres du widget."
             else data.details.joinToString("\n")
         )
-        views.setTextViewText(R.id.widget_updated, "Mis à jour à " + DateFormat.getTimeFormat(context).format(Date()))
+        views.setTextViewText(R.id.widget_updated, "Mis à jour à " + android.text.format.DateFormat.getTimeFormat(context).format(Date()))
         views.setImageViewResource(R.id.widget_cover, android.R.drawable.ic_media_play)
         val cover = downloadCover(data.coverUrl)
         if (cover != null) views.setImageViewBitmap(R.id.widget_cover, cover)
@@ -87,8 +86,8 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
     private fun showMessage(context: Context, widgetId: Int, message: String) {
         val config = WidgetConfigStore.load(context, widgetId)
         val views = RemoteViews(context.packageName, R.layout.widget_spotify)
-        views.setTextColor(R.id.widget_brand, config.accentColor())
-        views.setTextColor(R.id.widget_status, config.accentColor())
+        views.setInt(R.id.widget_brand, "setTextColor", config.accentColor())
+        views.setInt(R.id.widget_status, "setTextColor", config.accentColor())
         views.setInt(R.id.widget_accent, "setBackgroundColor", config.accentColor())
         views.setTextViewText(R.id.widget_account, "Spotify")
         views.setTextViewText(R.id.widget_track_title, "TuneShelf")
