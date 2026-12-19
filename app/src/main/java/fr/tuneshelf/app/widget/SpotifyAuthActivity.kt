@@ -60,7 +60,7 @@ class SpotifyAuthActivity : Activity() {
             setPadding(0, dp(22), 0, dp(10))
         })
         root.addView(TextView(this).apply {
-            text = "Renseigne le Client ID public de ton application Spotify Developer. TuneShelf utilise OAuth avec PKCE : aucun Client Secret n'est demandé ni stocké."
+            text = "Renseigne le Client ID public de ton application Spotify Developer. TuneShelf utilise OAuth avec PKCE : aucun Client Secret n'est demandé ni stocké.\n\nImportant : Spotify exige un compte Premium pour le développeur en accès Personal. Les commandes précédent / lecture-pause / suivant nécessitent aussi Premium pour le compte Spotify connecté."
             textSize = 14f
             setTextColor(0xFFB8C9BE.toInt())
             setLineSpacing(dp(4).toFloat(), 1f)
@@ -134,6 +134,8 @@ class SpotifyAuthActivity : Activity() {
                 "scope",
                 listOf(
                     "user-read-currently-playing",
+                    "user-read-playback-state",
+                    "user-modify-playback-state",
                     "user-read-recently-played",
                     "user-top-read",
                     "playlist-read-private",
