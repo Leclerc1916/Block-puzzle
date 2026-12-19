@@ -13,6 +13,7 @@ data class SpotifyWidgetSnapshot(
     val trackTitle: String? = null,
     val trackArtist: String? = null,
     val trackStatus: String? = null,
+    val isPlaying: Boolean = false,
     val coverUrl: String? = null,
     val progress: Int = 0,
     val progressText: String = "",
@@ -50,6 +51,7 @@ object SpotifyApiClient {
         var title: String? = null
         var artist: String? = null
         var status: String? = null
+        var isPlaying = false
         var cover: String? = null
         var progress = 0
         var progressText = ""
@@ -63,7 +65,8 @@ object SpotifyApiClient {
                 if (item != null && item.length() > 0) {
                     title = item.optString("name", "Lecture en cours")
                     artist = artistNames(item)
-                    status = if (response.optBoolean("is_playing", false)) "EN COURS" else "EN PAUSE"
+                    isPlaying = response.optBoolean("is_playing", false)
+                    status = if (isPlaying) "EN COURS" else "EN PAUSE"
                     cover = firstImage(item.optJSONObject("album"))
                     val duration = item.optLong("duration_ms", 0L)
                     val elapsed = response.optLong("progress_ms", 0L)
@@ -158,7 +161,66 @@ object SpotifyApiClient {
         }
 
         if (errors.isNotEmpty()) details.add("Certaines données ne sont pas disponibles avec cette autorisation Spotify.")
-        return SpotifyWidgetSnapshot(account, title, artist, status, cover, progress, progressText, details.take(5))
+        return SpotifyWidgetSnapshot(account, title, artist, status, isPlaying, cover, progress, progressText, details.take(5))
+    }
+
+    /**
+     * Controls the Spotify app/device already playing on the user's account.
+     * Spotify requires Premium for these player-control endpoints.
+     */
+    fun controlPlayback(context: Context, command: String) {
+        val clientId = SpotifyTokenStore.clientId(context)
+        if (clientId.isBlank()) throw IOException("Ajoute ton Client ID Spotify dans les paramètres du widget.")
+        ensureFreshToken(context, clientId)
+
+        when (command) {
+            "previous" -> sendPlayerCommand(context, "POST", "/me/player/previous", clientId)
+            "next" -> sendPlayerCommand(context, "POST", "/me/player/next", clientId)
+            "toggle" -> {
+                val state = getJson(context, "/me/player", clientId)
+                val isPlaying = state.optBoolean("is_playing", false)
+                val endpoint = if (isPlaying) "/me/player/pause" else "/me/player/play"
+                sendPlayerCommand(context, "PUT", endpoint, clientId)
+            }
+            else -> throw IOException("Commande Spotify inconnue.")
+        }
+    }
+
+    private fun sendPlayerCommand(
+        context: Context,
+        method: String,
+        path: String,
+        clientId: String,
+        retry: Boolean = true
+    ) {
+        val token = SpotifyTokenStore.accessToken(context) ?: throw IOException("Compte Spotify non connecté.")
+        val connection = (URL(API_BASE + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 12_000
+            readTimeout = 12_000
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            val code = connection.responseCode
+            if (code == 401 && retry) {
+                connection.disconnect()
+                refreshAccessToken(context, clientId)
+                return sendPlayerCommand(context, method, path, clientId, false)
+            }
+            if (code !in 200..299 && code != 204) {
+                val body = connection.errorStream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+                val reason = when (code) {
+                    403 -> "Spotify refuse la commande. Vérifie que le compte dispose de Premium."
+                    404 -> "Aucun appareil Spotify actif. Lance Spotify sur un appareil, puis réessaie."
+                    429 -> "Limite temporaire Spotify atteinte. Réessaie plus tard."
+                    else -> "Commande Spotify refusée (" + code + "). " + errorMessage(body)
+                }
+                throw IOException(reason)
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun ensureFreshToken(context: Context, clientId: String) {
