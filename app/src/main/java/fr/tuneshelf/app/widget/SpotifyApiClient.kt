@@ -233,11 +233,21 @@ object SpotifyApiClient {
     private fun refreshAccessToken(context: Context, clientId: String) {
         val refresh = SpotifyTokenStore.refreshToken(context)
             ?: throw IOException("Reconnecte ton compte Spotify pour continuer.")
-        val response = postForm(mapOf(
-            "grant_type" to "refresh_token",
-            "refresh_token" to refresh,
-            "client_id" to clientId
-        ))
+        val response = try {
+            postForm(mapOf(
+                "grant_type" to "refresh_token",
+                "refresh_token" to refresh,
+                "client_id" to clientId
+            ))
+        } catch (exception: IOException) {
+            if (exception.message?.contains("invalid_grant", ignoreCase = true) == true) {
+                SpotifyTokenStore.clearTokens(context)
+                throw IOException(
+                    "La connexion Spotify a expiré. Reconnecte ton compte dans les paramètres du widget."
+                )
+            }
+            throw exception
+        }
         val access = response.optString("access_token")
         if (access.isBlank()) throw IOException("Impossible de renouveler la connexion Spotify.")
         SpotifyTokenStore.saveTokens(
@@ -297,8 +307,20 @@ object SpotifyApiClient {
 
     private fun errorMessage(body: String): String = try {
         val json = JSONObject(body)
-        json.optJSONObject("error")?.optString("message")
-            ?: json.optString("error_description", "Vérifie les autorisations de l'application Spotify.")
+        val errorObject = json.optJSONObject("error")
+        val errorCode = json.optString("error").takeIf {
+            errorObject == null && it.isNotBlank() && it != "null"
+        }
+        val description = json.optString("error_description")
+        when {
+            errorObject != null -> errorObject.optString(
+                "message", "Vérifie les autorisations de l'application Spotify."
+            )
+            !errorCode.isNullOrBlank() && description.isNotBlank() -> "$errorCode: $description"
+            !errorCode.isNullOrBlank() -> errorCode
+            description.isNotBlank() -> description
+            else -> "Vérifie les autorisations de l'application Spotify."
+        }
     } catch (_: Exception) {
         "Vérifie les autorisations de l'application Spotify."
     }
