@@ -68,17 +68,15 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
     private fun controlAsync(context: Context, widgetId: Int, command: String) {
         val pending = goAsync()
         Thread {
-            var refreshAfterCommand = false
             try {
                 SpotifyApiClient.controlPlayback(context.applicationContext, command)
-                refreshAfterCommand = true
+                updateOne(context.applicationContext, widgetId)
             } catch (exception: Exception) {
                 val message = exception.message ?: "Spotify n'a pas accepté cette commande."
                 showMessage(context.applicationContext, widgetId, message)
                 Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
             } finally {
                 pending.finish()
-                if (refreshAfterCommand) updateAsync(context.applicationContext, intArrayOf(widgetId))
             }
         }.start()
     }
