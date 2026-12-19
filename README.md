@@ -11,7 +11,7 @@ TuneShelf est une application Android dédiée à Spotify.
 
 ## Widget Android Spotify
 
-Le widget d'écran d'accueil est au format large 4 × 2, avec fond translucide. Il affiche la pochette, le morceau et l'artiste en cours, la progression, l'historique récent et les statistiques configurées (tops Spotify et playlists). Les boutons précédent, lecture/pause et suivant pilotent l'appareil Spotify actif via la Web API officielle.
+Le widget d'écran d'accueil est un lecteur translucide inspiré du lecteur de l'écran verrouillé iPhone. Il est pensé pour un format large 4 × 3, redimensionnable. Son carrousel de cartes se parcourt par balayage vertical (StackView Android) : lecture en cours, top titres, top artistes, écoutes récentes et playlists. La barre inférieure conserve la progression et les boutons précédent, lecture/pause et suivant.
 
 ### Configuration Spotify
 
