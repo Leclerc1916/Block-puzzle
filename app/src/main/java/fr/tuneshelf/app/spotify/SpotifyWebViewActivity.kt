@@ -8,6 +8,8 @@ import android.util.Log
 import android.view.View
 import android.webkit.*
 import android.widget.ProgressBar
+import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsIntent
 import fr.tuneshelf.app.R
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
@@ -112,6 +114,14 @@ class SpotifyWebViewActivity : Activity() {
                 val uri: Uri = request?.url ?: return true
                 if (uri.scheme != "https") return true
                 val host = uri.host?.lowercase() ?: return true
+
+                // Google OAuth is forbidden inside embedded WebViews. Open the
+                // original authorization URL in the user's trusted browser.
+                if (host == "accounts.google.com") {
+                    openGoogleAuthorizationInBrowser(uri)
+                    return true
+                }
+
                 return !allowedNavigationHosts.any {
                     host == it || host.endsWith(".$it")
                 }
@@ -120,6 +130,26 @@ class SpotifyWebViewActivity : Activity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progressBar.visibility = View.VISIBLE
             }
+        }
+    }
+
+    private fun openGoogleAuthorizationInBrowser(uri: Uri) {
+        try {
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(this, uri)
+            Toast.makeText(
+                this,
+                "Google s'ouvre dans le navigateur sécurisé. La session Spotify restera dans ce navigateur.",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Impossible d'ouvrir le navigateur sécurisé pour Google.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 

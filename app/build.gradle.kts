@@ -26,6 +26,6 @@ android {
 }
 
 dependencies {
-    // The active Spotify screen uses Android WebView; the legacy GeckoView
-    // implementation is no longer declared or used by the app.
+    // Secure external OAuth browser tabs for Spotify / Google sign-in.
+    implementation("androidx.browser:browser:1.10.0")
 }

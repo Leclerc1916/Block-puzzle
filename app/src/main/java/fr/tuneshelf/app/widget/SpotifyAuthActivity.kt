@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsIntent
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -143,7 +144,12 @@ class SpotifyAuthActivity : Activity() {
             .appendQueryParameter("code_challenge", challenge)
             .build()
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, authorizationUri))
+            // Use the real browser engine, not the app's embedded WebView.
+            // Google blocks OAuth inside embedded user agents.
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(this, authorizationUri)
         } catch (_: Exception) {
             Toast.makeText(this, "Aucun navigateur n'a pu ouvrir Spotify.", Toast.LENGTH_LONG).show()
         }
