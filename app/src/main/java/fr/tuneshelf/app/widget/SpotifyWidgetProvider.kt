@@ -97,7 +97,6 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
         views.setTextViewText(R.id.widget_updated, android.text.format.DateFormat.getTimeFormat(context).format(Date()))
         views.setProgressBar(R.id.widget_progress, 1000, data.progress, false)
         views.setTextViewText(R.id.widget_progress_text, data.progressText)
-        views.setInt(R.id.widget_progress, "setProgressTintList", accent)
         views.setTextViewText(R.id.widget_play_pause, if (data.isPlaying) "Ⅱ" else "▶")
 
         attachButtons(context, views, widgetId)
