@@ -1,37 +1,18 @@
-# Widget Spotify de TuneShelf
+# Spotify Widget — application Android autonome
 
-Le widget Android est un App Widget natif indépendant de l'écran WebView Spotify.
+Spotify Widget est une application Android séparée de TuneShelf, avec son propre identifiant (`fr.tuneshelf.spotifywidget`), sa propre configuration, son compte Spotify et ses jetons chiffrés.
 
-## Données affichables
+## Installation et connexion
+1. Installer l'APK **Spotify Widget**.
+2. Ouvrir l'application ou ajouter son widget depuis le sélecteur de widgets Android.
+3. Renseigner le Client ID de l'application Spotify Developer et connecter le compte Spotify.
+4. Ajouter exactement cette URI de redirection dans les réglages de l'application Spotify Developer : `spotifywidget://spotify-callback`.
+5. Choisir les sections à afficher et enregistrer.
 
-- Morceau en cours, artiste, pochette et progression de lecture.
-- Dernière écoute.
-- Meilleur morceau et meilleur artiste sur la période moyenne proposée par Spotify (environ six mois).
-- Nombre de playlists et nom d'une playlist.
-- Nom du compte Spotify.
+L'authentification utilise OAuth Authorization Code avec PKCE. Aucun Client Secret n'est intégré à l'APK.
 
-Les sections et l'accent de couleur se règlent depuis le bouton Paramètres du widget. Le widget peut être redimensionné depuis l'écran d'accueil Android. La mise à jour automatique Android est configurée toutes les 30 minutes ; le bouton d'actualisation force une synchronisation immédiate.
+## Comportement du widget
+Un appui sur la surface principale du widget ouvre l'application Spotify Android (`com.spotify.music`). Si Spotify n'est pas installé, le site Spotify s'ouvre dans le navigateur. Les boutons Actualiser et Paramètres gardent leur action dédiée.
 
-## Première connexion
-
-1. Créer une application dans le Spotify Developer Dashboard, si le compte est éligible au programme Personal.
-2. Dans les réglages de l'application Spotify, ajouter exactement cette Redirect URI : tuneshelf://spotify-callback.
-3. Sur le widget, ouvrir Paramètres, puis Connecter / gérer mon compte Spotify.
-4. Coller le Client ID (pas le Client Secret), puis choisir Se connecter à Spotify.
-5. Accepter les autorisations demandées dans la page Spotify.
-
-L'authentification utilise Authorization Code avec PKCE. Aucun Client Secret n'est intégré à l'APK. Les jetons d'accès et de renouvellement sont chiffrés avec Android Keystore.
-
-## Autorisations demandées
-
-- user-read-currently-playing
-- user-read-recently-played
-- user-top-read
-- playlist-read-private
-- user-read-private
-
-## Limites
-
-Les données disponibles dépendent des autorisations, des endpoints proposés à l'application par Spotify et des éventuelles limites du mode Personal. Spotify ne fournit pas, avec ces appels, un total exact de minutes écoutées ou des statistiques de type Spotify Wrapped. Le widget affiche des métadonnées et ne lit ni ne télécharge aucun fichier audio.
-
-Le programme Spotify Personal est destiné aux projets individuels non commerciaux. Les conditions de développement et les quotas d'utilisateurs autorisés sont fixés par Spotify et peuvent évoluer.
+## Données affichées
+Morceau en cours, artiste, pochette, progression, dernière écoute, titre et artiste les plus écoutés, playlists et nom du compte selon les données et permissions renvoyées par Spotify. Le widget n'accède pas au flux audio : il affiche uniquement des données de l'API Spotify.

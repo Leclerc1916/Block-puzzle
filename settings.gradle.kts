@@ -8,4 +8,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "TuneShelf"
-include(":app")
+include(":app", ":spotifywidget")

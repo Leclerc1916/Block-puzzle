@@ -17,11 +17,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+      - name: Build TuneShelf and Spotify Widget APKs
+        run: gradle --no-daemon :app:assembleDebug :spotifywidget:assembleDebug
+      - name: Upload TuneShelf APK
+        uses: actions/upload-artifact@v4
         with:
           name: tuneshelf-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Spotify Widget APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotify-widget-debug-apk
+          path: spotifywidget/build/outputs/apk/debug/spotifywidget-debug.apk
           if-no-files-found: error
           retention-days: 14

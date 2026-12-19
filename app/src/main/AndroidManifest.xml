@@ -12,40 +12,7 @@
         <activity
             android:name=".spotify.SpotifyWebViewActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".widget.SpotifyWidgetConfigActivity"
-            android:exported="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".widget.SpotifyAuthActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tuneshelf" android:host="spotify-callback" />
-            </intent-filter>
-        </activity>
-
-        <receiver
-            android:name=".widget.SpotifyWidgetProvider"
-            android:label="TuneShelf Spotify"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/spotify_widget_info" />
-        </receiver>
-
-        <activity
+            android:configChanges="orientation|screenSize|keyboardHidden" /><activity
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
