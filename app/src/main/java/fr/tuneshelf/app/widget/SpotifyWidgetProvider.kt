@@ -51,8 +51,12 @@ class SpotifyWidgetProvider : AppWidgetProvider() {
                 ids.forEach { id ->
                     try {
                         updateOne(context.applicationContext, id)
-                    } catch (_: Exception) {
-                        showMessage(context.applicationContext, id, "Impossible d'actualiser les données Spotify.")
+                    } catch (exception: Exception) {
+                        showMessage(
+                            context.applicationContext,
+                            id,
+                            exception.message ?: "Impossible d'actualiser les données Spotify."
+                        )
                     }
                 }
             } finally {
